@@ -25,6 +25,7 @@ import ExportButton from '../../components/ui/ExportButton';
 import DataTable from '../../components/tables/DataTable';
 import AnimatedCounter from '../../components/ui/AnimatedCounter';
 import { useToast } from '../../components/ui/Toast';
+import { useAuth } from '../../lib/auth';
 import useCollection from '../../hooks/useCollection';
 import useSearch from '../../hooks/useSearch';
 import usePagination from '../../hooks/usePagination';
@@ -152,6 +153,7 @@ export default function CRM() {
   const [sourceFilter, setSourceFilter] = useState('All');
   const [quickFilter, setQuickFilter] = useState('All');
   const addToast = useToast();
+  const { user } = useAuth();
 
   const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(leadSchema),
@@ -179,7 +181,7 @@ export default function CRM() {
 
   const openCreate = () => {
     setEditingLead(null);
-    reset({ contactName: '', company: '', email: '', phone: '', source: 'Website', status: 'New', assignedTo: 'Sarah Ahmed', dealValue: 500000, notes: '' });
+    reset({ contactName: '', company: '', email: '', phone: '', source: 'Website', status: 'New', assignedTo: user?.fullName || '', dealValue: '', notes: '' });
     setModalOpen(true);
   };
 

@@ -29,6 +29,11 @@ import { scoreLead, findDuplicateLeads, LEAD_SCORING_RULES } from '../../../util
 import { leadSources, leadStatuses } from '../../../data/leads';
 import { formatCurrency, formatDate, generateId, formatNumber } from '../../../utils/format';
 
+const emptyForm = {
+  contactName: '', company: '', email: '', phone: '', source: 'Website', status: 'New',
+  assignedTo: '', dealValue: '', lastContact: '', notes: '',
+};
+
 export default function Leads() {
   const [leads, setLeads] = useCollection('leads');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -42,7 +47,8 @@ export default function Leads() {
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [deals, setDeals] = useCollection('deals');
   const addToast = useToast();
-  const canDelete = useAuth().can('records.delete');
+  const { user, can } = useAuth();
+  const canDelete = can('records.delete');
 
   const gradeStyles = { Hot: 'badge-danger', Warm: 'badge-warning', Cold: 'badge-info' };
   const scoringHelp = `Rule-based score (0-100). ${LEAD_SCORING_RULES.map(r => `${r.factor}: ${r.points}`).join('. ')}. Hot >= 70, Warm >= 45.`;
@@ -63,33 +69,12 @@ export default function Leads() {
   const pagination = usePagination(filteredLeads, 8);
 
   // Form State
-  const [formData, setFormData] = useState({
-    contactName: '',
-    company: '',
-    email: '',
-    phone: '',
-    source: 'Website',
-    status: 'New',
-    assignedTo: 'Sarah Ahmed',
-    dealValue: 1200000,
-    lastContact: '2026-10-15',
-    notes: '',
-  });
+  const [formData, setFormData] = useState(emptyForm);
 
+  // A new lead starts blank, owned by whoever is adding it and last contacted today.
   const handleOpenAdd = () => {
     setEditLead(null);
-    setFormData({
-      contactName: '',
-      company: '',
-      email: '',
-      phone: '+92-300-1234567',
-      source: 'Website',
-      status: 'New',
-      assignedTo: 'Sarah Ahmed',
-      dealValue: 1200000,
-      lastContact: new Date().toISOString().split('T')[0],
-      notes: 'Initial inquiry regarding ISO quality consulting.',
-    });
+    setFormData({ ...emptyForm, assignedTo: user?.fullName || '', lastContact: format(new Date(), 'yyyy-MM-dd') });
     setDuplicateMatches([]);
     setAllowDuplicate(false);
     setModalOpen(true);
@@ -100,7 +85,7 @@ export default function Leads() {
 
   const handleOpenEdit = (l) => {
     setEditLead(l);
-    setFormData({ ...l });
+    setFormData({ ...emptyForm, ...l, lastContact: l.lastContact || '' });
     setDuplicateMatches([]);
     setAllowDuplicate(false);
     setModalOpen(true);
@@ -443,7 +428,7 @@ export default function Leads() {
                 className="form-input"
                 value={formData.contactName}
                 onChange={(e) => setFormData({ ...formData, contactName: e.target.value })}
-                placeholder="Muhammad Azhar"
+                placeholder="e.g. Muhammad Azhar"
               />
             </div>
             <div>
@@ -454,7 +439,7 @@ export default function Leads() {
                 className="form-input"
                 value={formData.company}
                 onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                placeholder="Textile Corp Pakistan"
+                placeholder="e.g. Textile Corp Pakistan"
               />
             </div>
           </div>
@@ -579,7 +564,7 @@ export default function Leads() {
               </div>
               <div>
                 <span className="text-gray-400 block">Phone</span>
-                <span className="font-semibold text-gray-800">{viewLead.phone}</span>
+                <span className="font-semibold text-gray-800">{viewLead.phone || '—'}</span>
               </div>
               <div>
                 <span className="text-gray-400 block">Source</span>
@@ -587,7 +572,7 @@ export default function Leads() {
               </div>
               <div>
                 <span className="text-gray-400 block">Assigned Owner</span>
-                <span className="font-semibold text-gray-800">{viewLead.assignedTo}</span>
+                <span className="font-semibold text-gray-800">{viewLead.assignedTo || '—'}</span>
               </div>
             </div>
 
@@ -630,7 +615,7 @@ export default function Leads() {
         onClose={() => setConvertTarget(null)}
         onConfirm={handleConvertToDeal}
         title="Convert lead to deal"
-        message={convertTarget ? `Create a Qualified deal for ${convertTarget.company} worth ${formatCurrency(Number(convertTarget.dealValue) || 0)}, owned by ${convertTarget.assignedTo}? The lead stays in your list and links to the new deal.` : ''}
+        message={convertTarget ? `Create a Qualified deal for ${convertTarget.company}${Number(convertTarget.dealValue) ? ` worth ${formatCurrency(Number(convertTarget.dealValue))}` : ''}${convertTarget.assignedTo ? `, owned by ${convertTarget.assignedTo}` : ''}? The lead stays in your list and links to the new deal.` : ''}
         confirmLabel="Create Deal"
         variant="primary"
       />

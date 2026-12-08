@@ -11,6 +11,7 @@ import ProgressBar from '../../../components/ui/ProgressBar';
 import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import { useToast } from '../../../components/ui/Toast';
+import { useAuth } from '../../../lib/auth';
 import useCollection from '../../../hooks/useCollection';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useQuickAction from '../../../hooks/useQuickAction';
@@ -26,6 +27,11 @@ const PIPELINE_STAGES = [
   { id: 'Closed Won', label: 'Closed Won', color: 'border-t-emerald-500' },
 ];
 
+const emptyForm = {
+  name: '', company: '', contact: '', owner: '', value: '', stage: 'Lead', probability: 40,
+  expectedClose: '', tags: '',
+};
+
 export default function Pipeline() {
   const [deals, setDeals] = useCollection('deals');
   const [modalOpen, setModalOpen] = useState(false);
@@ -40,6 +46,7 @@ export default function Pipeline() {
   const [closeTo, setCloseTo] = useState('');
   const [dragOverStage, setDragOverStage] = useState(null);
   const addToast = useToast();
+  const { user } = useAuth();
 
   const owners = useMemo(() => Array.from(new Set(deals.map(d => d.owner).filter(Boolean))).sort(), [deals]);
 
@@ -57,30 +64,16 @@ export default function Pipeline() {
   }, [deals, searchQuery, ownerFilter, statusFilter, closeFrom, closeTo]);
 
   // Form State
-  const [formData, setFormData] = useState({
-    name: '',
-    company: '',
-    contact: '',
-    owner: 'Sarah Ahmed',
-    value: 1200000,
-    stage: 'Lead',
-    probability: 30,
-    expectedClose: '2026-11-30',
-    tags: 'ISO 9001, Audit',
-  });
+  const [formData, setFormData] = useState(emptyForm);
 
+  // A new deal starts blank, owned by whoever is adding it.
   const handleOpenAdd = (defaultStage = 'Lead') => {
     setEditDeal(null);
     setFormData({
-      name: '',
-      company: '',
-      contact: '',
-      owner: 'Sarah Ahmed',
-      value: 1500000,
+      ...emptyForm,
+      owner: user?.fullName || '',
       stage: defaultStage,
-      probability: defaultStage === 'Closed Won' ? 100 : 40,
-      expectedClose: '2026-11-30',
-      tags: 'Quality Consulting',
+      probability: defaultStage === 'Closed Won' ? 100 : emptyForm.probability,
     });
     setModalOpen(true);
   };
@@ -92,7 +85,7 @@ export default function Pipeline() {
     setEditDeal(deal);
     setFormData({
       ...deal,
-      tags: Array.isArray(deal.tags) ? deal.tags.join(', ') : deal.tags,
+      tags: Array.isArray(deal.tags) ? deal.tags.join(', ') : deal.tags || '',
     });
     setModalOpen(true);
   };

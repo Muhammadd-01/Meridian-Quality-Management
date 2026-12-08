@@ -29,6 +29,11 @@ import { formatCurrency, formatDate, generateId } from '../../../utils/format';
 
 const stages = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'];
 
+const emptyForm = {
+  name: '', company: '', contact: '', owner: '', value: '', stage: 'Qualified', probability: 50,
+  expectedClose: '', status: 'Active', tags: '', notes: '',
+};
+
 export default function Deals() {
   const [deals, setDeals] = useCollection('deals');
   const [contactList] = useCollection('contacts');
@@ -51,7 +56,8 @@ export default function Deals() {
   const [lostReason, setLostReason] = useState(LOST_REASONS[0]);
   const [lostNote, setLostNote] = useState('');
   const addToast = useToast();
-  const canDelete = useAuth().can('records.delete');
+  const { user, can } = useAuth();
+  const canDelete = can('records.delete');
 
   // Search
   const { query, setQuery, filtered: searchFiltered } = useSearch(deals, ['name', 'company', 'contact', 'owner', 'notes']);
@@ -66,35 +72,12 @@ export default function Deals() {
   const pagination = usePagination(filteredDeals, 8);
 
   // Form State
-  const [formData, setFormData] = useState({
-    name: '',
-    company: '',
-    contact: '',
-    owner: 'Sarah Ahmed',
-    value: 1500000,
-    stage: 'Proposal',
-    probability: 60,
-    expectedClose: '2026-11-30',
-    status: 'Active',
-    tags: 'ISO 9001, Quality',
-    notes: '',
-  });
+  const [formData, setFormData] = useState(emptyForm);
 
+  // A new deal starts blank, owned by whoever is adding it.
   const handleOpenAdd = () => {
     setEditDeal(null);
-    setFormData({
-      name: '',
-      company: '',
-      contact: '',
-      owner: 'Sarah Ahmed',
-      value: 1800000,
-      stage: 'Qualified',
-      probability: 50,
-      expectedClose: '2026-11-30',
-      status: 'Active',
-      tags: 'ISO 9001, Consulting',
-      notes: '',
-    });
+    setFormData({ ...emptyForm, owner: user?.fullName || '' });
     setModalOpen(true);
   };
 
@@ -104,8 +87,10 @@ export default function Deals() {
   const handleOpenEdit = (deal) => {
     setEditDeal(deal);
     setFormData({
+      ...emptyForm,
       ...deal,
-      tags: Array.isArray(deal.tags) ? deal.tags.join(', ') : deal.tags,
+      expectedClose: deal.expectedClose || '',
+      tags: Array.isArray(deal.tags) ? deal.tags.join(', ') : deal.tags || '',
     });
     setModalOpen(true);
   };
@@ -280,7 +265,7 @@ export default function Deals() {
                 <tr key={d.id}>
                   <td className="max-w-xs">
                     <p className="font-semibold text-xs text-gray-900 truncate">{d.name}</p>
-                    <p className="text-2xs text-gray-500">{d.company} • {d.contact}</p>
+                    <p className="text-2xs text-gray-500">{[d.company, d.contact].filter(Boolean).join(' • ')}</p>
                   </td>
                   <td>
                     <span className="text-xs font-bold text-brand">
@@ -299,7 +284,7 @@ export default function Deals() {
                       <ProgressBar value={d.probability} size="sm" showLabel={false} color={d.probability > 75 ? 'bg-success' : 'bg-primary'} />
                     </div>
                   </td>
-                  <td><span className="text-xs text-gray-600 font-medium">{formatDate(d.expectedClose)}</span></td>
+                  <td><span className="text-xs text-gray-600 font-medium">{d.expectedClose ? formatDate(d.expectedClose) : '—'}</span></td>
                   <td><span className="text-xs text-gray-700">{d.owner}</span></td>
                   <td>
                     <div className="flex items-center gap-1">
@@ -525,7 +510,7 @@ export default function Deals() {
               <div>
                 <span className="text-2xs text-gray-400 uppercase tracking-wide block">Organization</span>
                 <span className="text-sm font-bold text-gray-900">{viewDeal.company}</span>
-                <span className="text-xs text-gray-500 block">Contact: {viewDeal.contact}</span>
+                <span className="text-xs text-gray-500 block">Contact: {viewDeal.contact || '—'}</span>
               </div>
               <StatusBadge status={viewDeal.stage} />
             </div>
@@ -541,11 +526,11 @@ export default function Deals() {
               </div>
               <div>
                 <span className="text-gray-400 block">Target Close</span>
-                <span className="font-medium text-gray-700">{formatDate(viewDeal.expectedClose)}</span>
+                <span className="font-medium text-gray-700">{viewDeal.expectedClose ? formatDate(viewDeal.expectedClose) : '—'}</span>
               </div>
               <div>
                 <span className="text-gray-400 block">Account Owner</span>
-                <span className="font-medium text-gray-700">{viewDeal.owner}</span>
+                <span className="font-medium text-gray-700">{viewDeal.owner || '—'}</span>
               </div>
             </div>
 

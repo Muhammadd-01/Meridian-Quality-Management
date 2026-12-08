@@ -118,7 +118,10 @@ export function AuthProvider({ children }) {
     clearSession('signed-out');
   }, []);
 
+  /** Forgotten password: email a code → check it ({ ticket }) → set the new password. */
   const forgotPassword = useCallback((email) => api.post('/auth/forgot-password', { email }, { auth: false }), []);
+  const verifyResetCode = useCallback((email, code) => api.post('/auth/verify-reset-code', { email, code }, { auth: false }), []);
+  const resetPassword = useCallback((ticket, newPassword) => api.post('/auth/reset-password', { ticket, newPassword }, { auth: false }), []);
   const resendConfirmation = useCallback((email) => api.post('/auth/resend-confirmation', { email }, { auth: false }), []);
 
   const role = session?.user?.accessRole ?? null;
@@ -137,8 +140,10 @@ export function AuthProvider({ children }) {
     register,
     logout,
     forgotPassword,
+    verifyResetCode,
+    resetPassword,
     resendConfirmation,
-  }), [session, role, can, login, verifyOtp, resendOtp, updateUser, register, logout, forgotPassword, resendConfirmation]);
+  }), [session, role, can, login, verifyOtp, resendOtp, updateUser, register, logout, forgotPassword, verifyResetCode, resetPassword, resendConfirmation]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

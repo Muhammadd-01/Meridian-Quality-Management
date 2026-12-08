@@ -49,6 +49,31 @@ public class OtpAndAvatarTests
     }
 
     [Fact]
+    public void Reset_tickets_round_trip_and_reject_foreign_or_login_tokens()
+    {
+        var provider = new EphemeralDataProtectionProvider();
+        var tickets = new PasswordResetTickets(provider);
+        var ticket = tickets.Create("access-token");
+        Assert.Equal("access-token", tickets.Read(ticket));
+        Assert.DoesNotContain("access-token", ticket);
+        Assert.Null(tickets.Read("not-a-ticket"));
+        Assert.Null(new PasswordResetTickets(new EphemeralDataProtectionProvider()).Read(ticket));
+        Assert.Null(tickets.Read(new OtpChallenges(provider).Create(Guid.NewGuid(), "a@b.test")));
+    }
+
+    [Theory]
+    [InlineData("N3w!password", true)]
+    [InlineData("short1!", false)]
+    [InlineData("alllowercase", false)]
+    public void Reset_password_request_is_validated(string password, bool valid)
+    {
+        var request = new ResetPasswordRequest { Ticket = "t", NewPassword = password };
+        var ok = System.ComponentModel.DataAnnotations.Validator.TryValidateObject(request,
+            new System.ComponentModel.DataAnnotations.ValidationContext(request), [], validateAllProperties: true);
+        Assert.Equal(valid, ok);
+    }
+
+    [Fact]
     public void Image_signatures_are_checked()
     {
         Assert.True(MeController.LooksLike("jpg", [0xFF, 0xD8, 0xFF, 0xE0, 0, 0]));

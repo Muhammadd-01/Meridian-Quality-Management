@@ -64,14 +64,21 @@ public sealed class SupabaseAuthClient(HttpClient http, IOptions<SupabaseOptions
         return await ReadAsync<GoTrueSession>(response, ct);
     }
 
+    /// <summary>Exchanges the code from the "Reset password" email (the template must show {{ .Token }}) for a recovery session.</summary>
+    public async Task<GoTrueSession> VerifyRecoveryCodeAsync(string email, string token, CancellationToken ct)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "verify", new { type = "recovery", email, token }, null, ct);
+        return await ReadAsync<GoTrueSession>(response, ct);
+    }
+
     /// <summary>Emails the signed-in user a one-time code (Supabase "Reauthentication" email template).</summary>
     public async Task SendReauthenticationCodeAsync(string accessToken, CancellationToken ct)
     {
         using var _ = await SendAsync(HttpMethod.Get, "reauthenticate", null, accessToken, ct);
     }
 
-    /// <summary>Sets a new password for the signed-in user; <paramref name="nonce"/> is the emailed code.</summary>
-    public async Task UpdatePasswordAsync(string accessToken, string password, string nonce, CancellationToken ct)
+    /// <summary>Sets a new password for the signed-in user; <paramref name="nonce"/> is the emailed code (not needed for a recovery session).</summary>
+    public async Task UpdatePasswordAsync(string accessToken, string password, string? nonce, CancellationToken ct)
     {
         using var _ = await SendAsync(HttpMethod.Put, "user", new { password, nonce }, accessToken, ct);
     }
@@ -92,6 +99,12 @@ public sealed class SupabaseAuthClient(HttpClient http, IOptions<SupabaseOptions
     public async Task SignOutAsync(string accessToken, CancellationToken ct)
     {
         using var _ = await SendAsync(HttpMethod.Post, "logout?scope=local", null, accessToken, ct);
+    }
+
+    /// <summary>Revokes every session of the user on all devices.</summary>
+    public async Task SignOutEverywhereAsync(string accessToken, CancellationToken ct)
+    {
+        using var _ = await SendAsync(HttpMethod.Post, "logout?scope=global", null, accessToken, ct);
     }
 
     public async Task SendPasswordRecoveryAsync(string email, CancellationToken ct)

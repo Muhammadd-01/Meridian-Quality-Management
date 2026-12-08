@@ -19,15 +19,7 @@ public sealed class RegisterRequest : IValidatableObject
         if (string.IsNullOrWhiteSpace(FullName)) yield return new ValidationResult("Enter your full name.", ["fullName"]);
         if (string.IsNullOrWhiteSpace(Company)) yield return new ValidationResult("Enter your company.", ["company"]);
 
-        var classes = new[]
-        {
-            Password.Any(char.IsLower),
-            Password.Any(char.IsUpper),
-            Password.Any(char.IsDigit),
-            Password.Any(c => !char.IsLetterOrDigit(c)),
-        }.Count(x => x);
-        if (classes < 3)
-            yield return new ValidationResult("Use at least three of: lower case, upper case, a number, a symbol.", ["password"]);
+        if (!PasswordRules.IsStrong(Password)) yield return new ValidationResult(PasswordRules.Message, ["password"]);
     }
 }
 

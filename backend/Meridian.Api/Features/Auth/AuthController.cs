@@ -20,6 +20,7 @@ public sealed class AuthController(
     SupabaseAuthClient auth,
     ProfileStore profiles,
     OtpChallenges challenges,
+    PasswordResetTickets resetTickets,
     IConfiguration configuration,
     ILogger<AuthController> logger) : ControllerBase
 {
@@ -211,7 +212,7 @@ public sealed class AuthController(
         return Ok(AuthUser.From(user, await profiles.GetAsync(user.Id, ct)));
     }
 
-    /// <summary>Sends a password-reset email. Always 202 so the endpoint cannot be used to discover accounts.</summary>
+    /// <summary>Emails a password-reset code. 202 whether or not the account exists.</summary>
     [HttpPost("forgot-password")]
     [EnableRateLimiting(RateLimitPolicy)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
@@ -227,6 +228,73 @@ public sealed class AuthController(
         }
         return Accepted();
     }
+
+    /// <summary>Checks the emailed reset code and returns a short-lived ticket for <c>reset-password</c>.</summary>
+    [HttpPost("verify-reset-code")]
+    [EnableRateLimiting(RateLimitPolicy)]
+    public async Task<ActionResult<ResetTicketResponse>> VerifyResetCode(VerifyResetCodeRequest request, CancellationToken ct)
+    {
+        GoTrueSession session;
+        try
+        {
+            session = await auth.VerifyRecoveryCodeAsync(Normalize(request.Email), request.Code.Trim(), ct);
+        }
+        catch (SupabaseException e) when (e.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+                                              or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
+        {
+            logger.LogInformation("Invalid password-reset code ({Code})", e.Code);
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "That code is wrong or has expired. Check the latest email or send a new code.",
+                extensions: new Dictionary<string, object?> { ["code"] = "invalid_otp" });
+        }
+
+        if (await profiles.GetAsync(session.User.Id, ct, session.AccessToken) is not { IsActive: true })
+        {
+            await TrySignOutAsync(session.AccessToken, ct);
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Your account is not active. Ask an Admin or CEO to activate it.",
+                extensions: new Dictionary<string, object?> { ["code"] = "account_inactive" });
+        }
+        return Ok(new ResetTicketResponse(resetTickets.Create(session.AccessToken), (int)PasswordResetTickets.Lifetime.TotalSeconds));
+    }
+
+    /// <summary>Sets the new password, then signs the user out on every device (which also ends the ticket).</summary>
+    [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitPolicy)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request, CancellationToken ct)
+    {
+        if (resetTickets.Read(request.Ticket) is not { } accessToken) return ResetExpired();
+        try
+        {
+            await auth.UpdatePasswordAsync(accessToken, request.NewPassword, null, ct);
+        }
+        catch (SupabaseException e) when (e.Code is "same_password")
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "That is already your password. Choose a different one, or go back and sign in with it.");
+        }
+        catch (SupabaseException e) when (e.Code is "weak_password")
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "That password is too weak. Use a longer one with letters, numbers and a symbol.");
+        }
+        catch (SupabaseException e) when (e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+        {
+            logger.LogInformation("Password-reset session rejected ({Code})", e.Code);
+            return ResetExpired();
+        }
+
+        try
+        {
+            await auth.SignOutEverywhereAsync(accessToken, ct);
+        }
+        catch (SupabaseException e)
+        {
+            logger.LogWarning("Password was reset but other sessions could not be ended ({Code})", e.Code);
+        }
+        return NoContent();
+    }
+
+    private ObjectResult ResetExpired() =>
+        Problem(statusCode: StatusCodes.Status400BadRequest, title: "Your password reset has expired. Please send a new code.",
+            extensions: new Dictionary<string, object?> { ["code"] = "reset_expired" });
 
     [HttpPost("resend-confirmation")]
     [EnableRateLimiting(RateLimitPolicy)]

@@ -46,6 +46,14 @@ boundary: signed-in users share one CRM workspace; anonymous callers get nothing
    not enough for a code at every sign-in. Set up your own SMTP server (Authentication → Emails →
    SMTP Settings — e.g. Brevo, Resend, SendGrid, Gmail) before going live. To switch the code
    step off, set `Auth:RequireEmailOtp` to `false`.
+   **Forgot password** also uses a code, always (it does not depend on `Auth:RequireEmailOtp`). Put the
+   code in the **Reset password** template in the same way, without `{{ .ConfirmationURL }}`:
+   ```html
+   <h2>Reset your Meridian password</h2>
+   <p>Enter this code in the CRM to choose a new password:</p>
+   <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+   <p>If you didn't ask for this, you can ignore this email.</p>
+   ```
 6. *(Optional, demos only)* **Load dummy data + demo login** —
    [`../supabase/seed.sql`](../supabase/seed.sql). To take the dummy rows out again, run
    [`../supabase/remove-dummy-data.sql`](../supabase/remove-dummy-data.sql) (your own records are kept).
@@ -117,7 +125,8 @@ Any value can be overridden with environment variables, e.g. `Supabase__Url`.
 
 Auth (`/api/auth`): `POST login` (password → emails a code and returns a signed `challenge`) ·
 `POST verify-otp` (`challenge` + code → session) · `POST resend-otp` · `POST refresh` · `POST logout` ·
-`GET me` · `POST forgot-password` · `POST resend-confirmation` · `POST register` (off by default).
+`GET me` · `POST forgot-password` (emails a code) ·
+`POST verify-reset-code` (email + code → `ticket`) · `POST reset-password` (`ticket` + new password) · `POST resend-confirmation` · `POST register` (off by default).
 Sign-in endpoints are rate-limited (10 requests / minute / IP). Sessions carry the CRM role
 (`accessRole`: Admin, CEO, Manager, Employee); inactive accounts cannot sign in.
 

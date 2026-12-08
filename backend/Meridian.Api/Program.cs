@@ -36,6 +36,7 @@ builder.Services.AddOptions<Meridian.Api.Features.WhatsApp.WhatsAppOptions>()
     .BindConfiguration(Meridian.Api.Features.WhatsApp.WhatsAppOptions.SectionName);
 builder.Services.AddHttpClient<Meridian.Api.Features.WhatsApp.WhatsAppClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<Meridian.Api.Features.Auth.OtpChallenges>();
+builder.Services.AddSingleton<Meridian.Api.Features.Auth.PasswordResetTickets>();
 builder.Services.AddScoped<Meridian.Api.Features.Users.ProfileStore>();
 builder.Services.AddScoped<Meridian.Api.Features.Users.CurrentUser>();
 builder.Services.AddHttpClient<SupabaseStorageClient>(client =>

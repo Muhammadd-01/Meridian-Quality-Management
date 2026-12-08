@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Mail, ArrowRight, Loader2 } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import AuthLayout, { AuthField } from './AuthLayout';
 import OtpStep from './OtpStep';
+import ForgotPassword from './ForgotPassword';
 import { useDocumentMeta } from '../../lib/seo';
 import { useAuth, safeNextPath } from '../../lib/auth';
 import { PUBLIC_SIGNUP } from '../../app/features';
@@ -21,9 +22,10 @@ export default function Login() {
   const [errors, setErrors] = useState({});
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [otp, setOtp] = useState(null); // set when an emailed code is required
+  const [resetting, setResetting] = useState(false); // "Forgot password?" steps
   const navigate = useNavigate();
   const addToast = useToast();
-  const { isAuthenticated, login, forgotPassword, resendConfirmation } = useAuth();
+  const { isAuthenticated, login, resendConfirmation } = useAuth();
   const [searchParams] = useSearchParams();
   const nextPath = safeNextPath(searchParams.get('next'));
 
@@ -51,19 +53,6 @@ export default function Login() {
     navigate(nextPath, { replace: true });
   };
 
-  const handleForgotPassword = async () => {
-    if (!EMAIL_RE.test(email)) {
-      setErrors(p => ({ ...p, email: 'Enter your email above, then choose “Forgot password?”' }));
-      return;
-    }
-    try {
-      await forgotPassword(email.trim());
-      addToast('If an account exists for that email, a password reset link is on its way.', 'info', 5000);
-    } catch (err) {
-      addToast(err.message, 'error');
-    }
-  };
-
   const handleResend = async () => {
     try {
       await resendConfirmation(email.trim());
@@ -84,6 +73,20 @@ export default function Login() {
   };
 
   if (isAuthenticated && !loading) return <Navigate to={nextPath} replace />;
+
+  if (resetting) {
+    const close = (resetEmail) => { setEmail(resetEmail); setPassword(''); setResetting(false); };
+    return (
+      <ForgotPassword
+        initialEmail={email}
+        onBack={close}
+        onDone={(resetEmail) => {
+          close(resetEmail);
+          addToast({ title: 'Password changed', message: 'Sign in with your new password.' }, 'success');
+        }}
+      />
+    );
+  }
 
   if (otp) {
     return (
@@ -128,7 +131,7 @@ export default function Login() {
             placeholder="Enter your password"
             error={errors.password}
             right={(
-              <button type="button" onClick={handleForgotPassword} className="text-[12px] font-semibold text-brand hover:text-brand-strong transition-colors">
+              <button type="button" onClick={() => { setErrors({}); setUnconfirmed(false); setResetting(true); }} className="text-[12px] font-semibold text-brand hover:text-brand-strong transition-colors">
                 Forgot password?
               </button>
             )}

@@ -29,6 +29,10 @@ builder.Services.AddHttpClient<SupabaseRestClient>(client =>
     .AddHttpMessageHandler<SupabaseUserTokenHandler>();
 // Stable name so encrypted values (sign-in challenges, email app passwords) survive restarts.
 builder.Services.AddDataProtection().SetApplicationName("Meridian.Api");
+// Hosts without a permanent disk (Vercel): one key derived from a secret setting.
+if (builder.Configuration["DataProtection:Secret"] is { Length: > 0 } keySecret)
+    builder.Services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(
+        new Meridian.Api.Infrastructure.Security.SecretKeyRing(keySecret).Configure);
 builder.Services.AddScoped<Meridian.Api.Features.Email.EmailAccountService>();
 
 // ---- WhatsApp (local link service, see whatsapp-service/) ---------------------
@@ -127,7 +131,8 @@ if (app.Environment.IsDevelopment())
 }
 
 // /health: "Healthy" only when the API is up *and* Supabase can be reached (503 + reason otherwise).
-app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+// Also at /api/health, the only path prefix the live site forwards to the API.
+var health = new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
     ResponseWriter = async (context, report) =>
     {
@@ -135,7 +140,9 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
         var details = string.Join(Environment.NewLine, report.Entries.Select(e => $"{e.Key}: {e.Value.Status} - {e.Value.Description}"));
         await context.Response.WriteAsync($"{report.Status}{Environment.NewLine}{details}");
     },
-});
+};
+app.MapHealthChecks("/health", health);
+app.MapHealthChecks("/api/health", health);
 app.MapControllers();
 
 app.Run();

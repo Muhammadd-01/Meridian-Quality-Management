@@ -117,9 +117,21 @@ after moving servers), users simply connect their email again.
 | `Auth:EmailOtpLength`        | Digits in that code — must match Supabase → Authentication → Email OTP length (default 6) |
 | `WhatsApp:ServiceUrl`        | The WhatsApp link service (default `http://127.0.0.1:5090`) |
 | `WhatsApp:ServiceSecret`     | Shared secret with that service; by default read from `whatsapp-service/.service-secret` |
+| `DataProtection:Secret`      | *Optional, secret.* Fixed encryption key for hosts without a permanent disk (32+ random characters) |
 | `Cors:AllowedOrigins`        | Browser origins allowed to call the API directly |
 
 Any value can be overridden with environment variables, e.g. `Supabase__Url`.
+
+## Live site (Vercel)
+
+[`../vercel.json`](../vercel.json) deploys the website and this API (as a container, from
+`Meridian.Api/Dockerfile`) in one Vercel project: `/api/*` goes to the API, everything else to the
+website. Pushing to `main` publishes both. Check it at `https://<site>/api/health`.
+
+- Set the environment variable `DataProtection__Secret` in Vercel (32+ random characters, secret).
+  Without it, saved email app passwords become unreadable each time the API goes idle.
+- WhatsApp QR linking needs an always-on server with a disk, so it does not run on Vercel. The
+  WhatsApp buttons fall back to "Open WhatsApp" there.
 
 ## Endpoints
 

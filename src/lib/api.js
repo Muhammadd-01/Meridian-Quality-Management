@@ -105,6 +105,12 @@ async function send(path, { method = 'GET', body, auth = true, signal } = {}) {
     data = null;
   }
 
+  // The API always answers errors with JSON. A plain-text or HTML 404/405 comes from
+  // the web host instead: the API isn't deployed or isn't reachable.
+  if (!data && (response.status === 404 || response.status === 405)) {
+    throw new ApiError(problemMessage(null, 503), { status: 503, code: 'api_unavailable' });
+  }
+
   if (!response.ok) {
     throw new ApiError(problemMessage(data, response.status), {
       status: response.status,

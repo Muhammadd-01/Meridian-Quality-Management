@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { SITEMAP_ROUTES } from './src/lib/seoRoutes.js';
@@ -39,10 +40,29 @@ function seoPlugin(siteUrl) {
   };
 }
 
+/**
+ * Lets open tabs notice a new release (src/lib/appUpdate.js): writes the same version into
+ * index.html and version.json. Built file names contain a hash of their content, so the
+ * version changes only when the website itself changes, not for API-only or docs changes.
+ */
+function appVersionPlugin() {
+  return {
+    name: 'meridian-app-version',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const page = bundle['index.html'];
+      const version = createHash('sha256').update(Object.keys(bundle).sort().join('\n')).update(page.source).digest('hex').slice(0, 12);
+      page.source = page.source.replace('</head>', `  <meta name="app-version" content="${version}" />\n  </head>`);
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
-    plugins: [react(), seoPlugin(env.VITE_SITE_URL)],
+    plugins: [react(), seoPlugin(env.VITE_SITE_URL), appVersionPlugin()],
     server: {
       port: 5173,
       open: true,

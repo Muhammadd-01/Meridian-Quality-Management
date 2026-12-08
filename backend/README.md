@@ -130,6 +130,8 @@ website. Pushing to `main` publishes both. Check it at `https://<site>/api/healt
 
 - Set the environment variable `DataProtection__Secret` in Vercel (32+ random characters, secret).
   Without it, saved email app passwords become unreadable each time the API goes idle.
+- After a release that changes the website, open tabs show an "Update available" bar within about
+  two minutes (`src/lib/appUpdate.js`). API-only and docs changes don't trigger it.
 - WhatsApp QR linking needs an always-on server with a disk, so it does not run on Vercel. The
   WhatsApp buttons fall back to "Open WhatsApp" there.
 

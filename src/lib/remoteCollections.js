@@ -11,6 +11,7 @@
  * never shows data that was not saved, and a sync-error event is raised.
  */
 import { api } from './api';
+import { trackSave } from './pendingSaves';
 import { getSession } from './session';
 import { getStorageItem, setStorageItem, removeStorageItem } from './storage';
 
@@ -98,8 +99,8 @@ export function syncRemoteCollection(entity, prev, next) {
 
   const s = stateFor(entity.key);
   s.pending += 1;
-  s.queue = s.queue
-    .then(() => send(entity, changes))
+  // Tracked while it waits its turn in the queue too, not only once it is sent.
+  s.queue = trackSave(s.queue.then(() => send(entity, changes)))
     .then(() => {
       // Records sent without an id were given one by the server: pick it up.
       if (changes.upsert.some((r) => !r.id)) s.loadedAt = 0;

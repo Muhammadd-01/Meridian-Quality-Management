@@ -4,6 +4,7 @@ import {
   GanttChartSquare, CheckCircle2, ShieldCheck, Sparkles, Target, DollarSign, Contact, Landmark, Lock,
 } from 'lucide-react';
 import { HOME_PATH } from '../../app/features';
+import UpdateNotice from '../../components/layout/UpdateNotice';
 
 const FEATURES = [
   { icon: Target, label: 'Leads', text: 'Capture, score and convert enquiries' },
@@ -103,7 +104,8 @@ export default function AuthLayout({ children, eyebrow, title, subtitle }) {
       </aside>
 
       {/* Form side */}
-      <main className="flex-1 relative flex flex-col min-h-screen">
+      <main className="flex-1 relative flex flex-col min-h-screen min-w-0">
+        <UpdateNotice />
         <span className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-primary-300/30 blur-3xl animate-float pointer-events-none" style={{ animationDuration: '11s' }} aria-hidden="true" />
         <span className="absolute -bottom-40 -left-20 w-96 h-96 rounded-full bg-teal-300/25 blur-3xl animate-float pointer-events-none" style={{ animationDuration: '13s', animationDelay: '-5s' }} aria-hidden="true" />
 

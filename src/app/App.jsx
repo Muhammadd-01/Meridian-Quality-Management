@@ -4,7 +4,9 @@ import { ToastProvider, useToast } from '../components/ui/Toast';
 import { AuthProvider } from '../lib/auth';
 import { REMOTE_SYNC_ERROR_EVENT } from '../lib/remoteCollections';
 import { friendlyError, isChunkLoadError } from '../lib/errors';
+import { checkForUpdate } from '../lib/appUpdate';
 import ErrorBoundary from '../components/ui/ErrorBoundary';
+import { AppUpdates } from '../components/layout/UpdateNotice';
 import AppRouter from './router';
 
 // Surfaces API save/load failures for server-backed collections (a failed save is rolled back),
@@ -26,7 +28,10 @@ function GlobalErrorNotices() {
       const reason = e.reason;
       if (isChunkLoadError(reason)) {
         e.preventDefault();
-        addToast({ title: 'Update available', message: 'A newer version of the app is ready.', action: { label: 'Reload now', onClick: () => window.location.reload() } }, 'info', 15000);
+        // After a new release the "Update available" bar explains it; otherwise it's the connection.
+        checkForUpdate().then((found) => {
+          if (!found) addToast({ title: 'Couldn’t load that', message: 'Check your internet connection and try again.' }, 'error');
+        });
       } else if (reason?.name === 'ApiError' && reason.status !== 401) {
         e.preventDefault();
         addToast(reason, 'error');
@@ -68,6 +73,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <GlobalErrorNotices />
+          <AppUpdates />
           <ErrorBoundary>
             <AppRouter />
           </ErrorBoundary>

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { CheckCircle2, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 import { friendlyError, isTechnical } from '../../lib/errors';
+import { useAppUpdate } from '../../lib/appUpdate';
 
 const ToastContext = createContext(null);
 
@@ -49,6 +50,7 @@ function toContent(input, type) {
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const timers = useRef(new Map());
+  const { available: updateBarShown } = useAppUpdate(); // it pushes the header down
 
   const removeToast = useCallback((id) => {
     setToasts(prev => prev.map(t => (t.id === id ? { ...t, leaving: true } : t)));
@@ -76,7 +78,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={addToast}>
       {children}
-      <div className="fixed top-[86px] right-4 z-[100] flex flex-col gap-2.5 w-[min(23rem,calc(100vw-2rem))] pointer-events-none" aria-live="polite">
+      <div className={`fixed ${updateBarShown ? 'top-[142px]' : 'top-[86px]'} right-4 z-[100] flex flex-col gap-2.5 w-[min(23rem,calc(100vw-2rem))] pointer-events-none`} aria-live="polite">
         {toasts.map(t => {
           const cfg = TYPES[t.type];
           const Icon = cfg.icon;

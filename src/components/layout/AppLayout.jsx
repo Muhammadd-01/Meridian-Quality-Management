@@ -5,6 +5,7 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import ScrollToTop from '../ui/ScrollToTop';
 import ReminderAlerts from './ReminderAlerts';
+import UpdateNotice from './UpdateNotice';
 import LoadingState from '../ui/LoadingState';
 import ErrorBoundary from '../ui/ErrorBoundary';
 import { useSettings } from '../../lib/settings';
@@ -113,6 +114,7 @@ export default function AppLayout() {
       <div className={`flex-1 flex flex-col min-w-0 transition-[margin] duration-300 ease-spring ${
         sidebarOpen ? 'lg:ml-[256px]' : 'lg:ml-[72px]'
       }`}>
+        <UpdateNotice />
         <Topbar
           onMenuClick={() => setMobileSidebarOpen(true)}
           colorMode={colorMode}

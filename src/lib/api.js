@@ -11,6 +11,7 @@
  */
 import { getSession, setSession, clearSession } from './session';
 import { friendlyError } from './errors';
+import { trackSave } from './pendingSaves';
 
 const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`;
 const REFRESH_MARGIN_SECONDS = 60;
@@ -136,8 +137,8 @@ async function request(path, options = {}) {
 
 export const api = {
   get: (path, options) => request(path, { ...options, method: 'GET' }),
-  post: (path, body, options) => request(path, { ...options, method: 'POST', body }),
-  put: (path, body, options) => request(path, { ...options, method: 'PUT', body }),
-  patch: (path, body, options) => request(path, { ...options, method: 'PATCH', body }),
-  delete: (path, options) => request(path, { ...options, method: 'DELETE' }),
+  post: (path, body, options) => trackSave(request(path, { ...options, method: 'POST', body })),
+  put: (path, body, options) => trackSave(request(path, { ...options, method: 'PUT', body })),
+  patch: (path, body, options) => trackSave(request(path, { ...options, method: 'PATCH', body })),
+  delete: (path, options) => trackSave(request(path, { ...options, method: 'DELETE' })),
 };

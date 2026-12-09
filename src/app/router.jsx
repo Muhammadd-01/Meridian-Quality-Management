@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout';
 import { FullScreenLoader } from '../components/ui/MeridianLoader';
 import { RequireAuth, useAuth } from '../lib/auth';
-import { HOME_PATH, PUBLIC_SIGNUP, isPathVisible, visibleTarget } from './features';
+import { FOCUSED_CRM, HOME_PATH, PUBLIC_SIGNUP, isPathVisible, visibleTarget } from './features';
 import { canOpenPath } from '../lib/permissions';
 
 // A hidden feature's route stays registered but sends visitors to its visible
@@ -29,7 +29,10 @@ const Logout = lazy(() => import('../features/auth/SignOut'));
 // Route-level code splitting: each page loads on first visit.
 
 // Core Top-Level Module Pages
-const Dashboard = lazy(() => import('../features/dashboard/Dashboard'));
+// Focused CRM mode uses the CRM dashboard; the full multi-module one is kept for when it is off.
+const Dashboard = lazy(() => (FOCUSED_CRM
+  ? import('../features/dashboard/CrmDashboard')
+  : import('../features/dashboard/Dashboard')));
 const TrafficOverview = lazy(() => import('../features/traffic/TrafficOverview'));
 const Projects = lazy(() => import('../features/projects/Projects'));
 const CRM = lazy(() => import('../features/crm/CRM'));

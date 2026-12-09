@@ -352,7 +352,9 @@ export default function Topbar({ onMenuClick, colorMode, sidebarStyle, onSidebar
             aria-haspopup="menu"
             aria-expanded={theme.open}
           >
-            <ModeIcon size={15} className="transition-transform duration-500 hover:rotate-45" />
+            <span key={colorMode.resolved} className="theme-icon-swap inline-flex">
+              <ModeIcon size={15} className="transition-transform duration-500 hover:rotate-45" />
+            </span>
           </button>
           {theme.open && (
             <div role="menu" className="menu-panel absolute right-0 top-full mt-2 w-52 p-1.5 z-50">
@@ -363,7 +365,12 @@ export default function Topbar({ onMenuClick, colorMode, sidebarStyle, onSidebar
                   type="button"
                   role="menuitemradio"
                   aria-checked={colorMode.mode === m.id}
-                  onClick={() => { colorMode.setMode(m.id); theme.setOpen(false); }}
+                  onClick={() => {
+                    // The new theme spreads out from the theme button.
+                    const r = theme.ref.current?.getBoundingClientRect();
+                    const origin = r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined;
+                    colorMode.switchMode(m.id, { origin, alongside: () => theme.setOpen(false) });
+                  }}
                   className={`menu-item ${colorMode.mode === m.id ? 'is-active' : ''}`}
                 >
                   <m.icon size={15} aria-hidden="true" /> {m.label}

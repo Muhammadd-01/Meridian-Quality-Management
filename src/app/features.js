@@ -5,7 +5,7 @@
  * shown in the sidebar, Explore / Apps menus, Quick Create, the command
  * palette, notifications and breadcrumbs, and only those pages can be opened.
  *
- * Every other feature (Dashboard, Projects, Team, Website Analytics, Calendar,
+ * Every other feature (Projects, Team, Website Analytics, Calendar,
  * Reports, Settings, …) is still in the codebase and its route is still
  * registered in app/router.jsx — it is hidden, not removed. Opening a hidden
  * URL redirects to its replacement (HIDDEN_ROUTE_REDIRECTS) or to HOME_PATH.
@@ -17,6 +17,7 @@ export const FOCUSED_CRM = true;
 
 /** Visible pages, in sidebar order. */
 export const VISIBLE_PAGES = [
+  '/dashboard',
   '/sales-analytics/leads',
   '/sales-analytics/deals',
   '/crm/contacts',

@@ -68,6 +68,18 @@ export const EMAIL_PROVIDERS = [
   { id: 'custom', label: 'Other (company mail server)', domains: [], help: 'Ask your IT team or hosting provider for the SMTP server, port and security.' },
 ];
 
+/**
+ * A link that opens a ready-written message in the user's webmail (a new browser
+ * tab). Unlike mailto:, it works on computers with no email app set up.
+ */
+export function webmailCompose(userEmail, { to = [], cc = [], subject = '', body = '' }) {
+  const query = (params) => Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  if (guessProvider(userEmail) === 'outlook') {
+    return { label: 'Outlook', url: `https://outlook.live.com/mail/0/deeplink/compose?${query({ to: to.join(','), cc: cc.join(','), subject, body })}` };
+  }
+  return { label: 'Gmail', url: `https://mail.google.com/mail/?${query({ view: 'cm', fs: '1', to: to.join(','), cc: cc.join(','), su: subject, body })}` };
+}
+
 /** Picks the provider from an email address (company domains → "custom"). */
 export function guessProvider(email) {
   const domain = String(email || '').split('@')[1]?.toLowerCase();

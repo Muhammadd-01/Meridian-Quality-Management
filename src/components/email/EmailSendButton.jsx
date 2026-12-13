@@ -6,7 +6,7 @@ import { useToast } from '../ui/Toast';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { friendlyMessage } from '../../lib/errors';
-import { useEmailAccount } from '../../lib/emailAccount';
+import { useEmailAccount, webmailCompose } from '../../lib/emailAccount';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const splitAddresses = (v) => String(v || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
@@ -14,8 +14,8 @@ const plain = (text) => String(text || '').replace(/\*/g, '');
 
 /**
  * Envelope icon for a table row: writes an email to the record's person from
- * the user's connected mailbox (Settings → Email), or opens the user's email
- * app when nothing is connected yet.
+ * the user's connected mailbox (Settings → Email), or opens the message in the
+ * user's webmail (or email app) when nothing is connected yet.
  *
  * @param {{ title: string, to?: string, name?: string, subject?: string, details: () => string }} props
  */
@@ -83,6 +83,8 @@ function ComposeDialog({ title, to, name, subject, details, onClose }) {
   };
 
   const mailto = `mailto:${encodeURIComponent(toList.join(','))}?${new URLSearchParams({ ...(ccList.length ? { cc: ccList.join(',') } : {}), subject: subj, body }).toString().replace(/\+/g, '%20')}`;
+  const webmail = webmailCompose(user?.email, { to: toList, cc: ccList, subject: subj, body });
+  const stopIfIncomplete = (e) => { if (problem) { e.preventDefault(); setError(problem); } };
 
   return (
     <Modal
@@ -98,9 +100,12 @@ function ComposeDialog({ title, to, name, subject, details, onClose }) {
               {sending ? <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Sending…</> : <><Send size={14} aria-hidden="true" /> Send</>}
             </button>
           ) : (
-            <a href={problem ? undefined : mailto} onClick={(e) => { if (problem) { e.preventDefault(); setError(problem); } }} className="btn-primary">
-              <ExternalLink size={14} aria-hidden="true" /> Open in email app
-            </a>
+            <>
+              <a href={mailto} onClick={stopIfIncomplete} className="btn-secondary" title="Needs an email app set up on this computer">Email app</a>
+              <a href={webmail.url} target="_blank" rel="noopener noreferrer" onClick={stopIfIncomplete} className="btn-primary">
+                <ExternalLink size={14} aria-hidden="true" /> Open in {webmail.label}
+              </a>
+            </>
           )}
         </>
       }
@@ -110,8 +115,10 @@ function ComposeDialog({ title, to, name, subject, details, onClose }) {
           <p className="text-xs text-gray-600 flex items-center gap-1.5"><AtSign size={13} className="text-teal-700" aria-hidden="true" /> From <strong className="text-gray-800">{account.displayName ? `${account.displayName} <${account.email}>` : account.email}</strong></p>
         ) : (
           <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
-            Your email isn’t connected, so this opens your email app with the message ready.{' '}
-            <Link to="/settings#email" onClick={onClose} className="font-semibold text-brand hover:underline">Connect it in Settings</Link> to send from the CRM.
+            {account?.unavailable
+              ? <>The CRM can’t send email right now: {account.message || 'email sending isn’t available.'} You can still open the message in {webmail.label}.{' '}</>
+              : <>Your email isn’t connected, so this opens {webmail.label} in a new tab with the message ready.{' '}</>}
+            <Link to="/settings#email" onClick={onClose} className="font-semibold text-brand hover:underline">{account?.unavailable ? 'Open email settings' : 'Connect it in Settings'}</Link>{account?.unavailable ? '.' : ' to send from the CRM.'}
           </p>
         )}
         <div>

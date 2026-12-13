@@ -463,7 +463,7 @@ export default function Accounts() {
               </select>
             </div>
             <div>
-              <label htmlFor="accounts-value" className="form-label">Lifetime Value (PKR)</label>
+              <label htmlFor="accounts-value" className="form-label">Lifetime Value (SAR)</label>
               <input id="accounts-value" type="number" min="0" className="form-input" value={formData.totalSpent} onChange={set('totalSpent')} />
             </div>
           </div>

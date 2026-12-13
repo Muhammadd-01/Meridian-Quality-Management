@@ -507,7 +507,7 @@ export default function Companies() {
               </select>
             </div>
             <div>
-              <label htmlFor="companies-field-5" className="form-label">Total Spend (PKR)</label>
+              <label htmlFor="companies-field-5" className="form-label">Total Spend (SAR)</label>
               <input id="companies-field-5"
                 type="number"
                 min="0"

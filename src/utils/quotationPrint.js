@@ -6,7 +6,7 @@
 const esc = (v) => String(v ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const money = (n) => `PKR ${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
+const money = (n) => `SAR ${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 
 export function quotationAmounts(q) {
   const subtotal = Number(q.subtotal) || 0;

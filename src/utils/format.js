@@ -1,6 +1,6 @@
 import { format, formatDistanceToNow, parseISO, isValid } from 'date-fns';
 
-export function formatCurrency(amount, currency = 'PKR') {
+export function formatCurrency(amount, currency = 'SAR') {
   if (typeof amount !== 'number' || isNaN(amount)) return `${currency} 0`;
   return `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }

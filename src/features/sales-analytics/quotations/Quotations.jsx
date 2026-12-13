@@ -255,7 +255,7 @@ export default function Quotations() {
                 <th>Issue Date</th>
                 <th>Valid Until</th>
                 <th>Subtotal</th>
-                <th>Total (PKR)</th>
+                <th>Total (SAR)</th>
                 <th>Status</th>
                 <th>Prepared By</th>
                 <th className="w-24">Actions</th>

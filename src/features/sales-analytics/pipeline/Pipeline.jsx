@@ -457,7 +457,7 @@ export default function Pipeline() {
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label htmlFor="pipeline-field-4" className="form-label">Value (PKR) *</label>
+              <label htmlFor="pipeline-field-4" className="form-label">Value (SAR) *</label>
               <input id="pipeline-field-4"
                 type="number"
                 min="0"

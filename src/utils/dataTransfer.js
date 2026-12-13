@@ -172,7 +172,7 @@ function coerce(field, raw) {
   if (value === '' || value === null || value === undefined) return { value: undefined };
   switch (field.type) {
     case 'number': {
-      const n = Number(String(value).replace(/[, ]/g, '').replace(/^PKR/i, ''));
+      const n = Number(String(value).replace(/[, ]/g, '').replace(/^SAR/i, ''));
       return Number.isFinite(n) ? { value: n } : { error: `${field.label} must be a number` };
     }
     case 'date': {

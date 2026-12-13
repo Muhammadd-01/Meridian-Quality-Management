@@ -17,8 +17,8 @@ import { printPurchaseOrder } from '../../../utils/purchaseOrderPrint';
 import { generateId } from '../../../utils/format';
 import { Pill, MiniStat, usePopover } from '../../team/teamUi';
 
-const money = (n) => `PKR ${Math.round(n).toLocaleString('en-PK')}`;
-const compact = (n) => (n >= 1e6 ? `PKR ${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `PKR ${Math.round(n / 1e3)}K` : money(n));
+const money = (n) => `SAR ${Math.round(n).toLocaleString('en-US')}`;
+const compact = (n) => (n >= 1e6 ? `SAR ${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `SAR ${Math.round(n / 1e3)}K` : money(n));
 const STATUS_TONE = { Draft: 'neutral', 'Pending Approval': 'warning', Approved: 'info', Sent: 'primary', Received: 'success', Cancelled: 'danger' };
 const FLOW = ['Draft', 'Pending Approval', 'Approved', 'Sent', 'Received'];
 const NEXT = {

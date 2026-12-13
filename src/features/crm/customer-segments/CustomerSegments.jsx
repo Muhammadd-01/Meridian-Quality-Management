@@ -360,7 +360,7 @@ export default function CustomerSegments() {
                 className="form-input"
                 value={formData.criteria}
                 onChange={(e) => setFormData({ ...formData, criteria: e.target.value })}
-                placeholder="e.g. Contract > 2M PKR"
+                placeholder="e.g. Contract > 2M SAR"
               />
             </div>
             <div>
@@ -400,7 +400,7 @@ export default function CustomerSegments() {
               />
             </div>
             <div>
-              <label htmlFor="customerSegments-field-7" className="form-label">Avg Value (PKR)</label>
+              <label htmlFor="customerSegments-field-7" className="form-label">Avg Value (SAR)</label>
               <input id="customerSegments-field-7"
                 type="number"
                 min="0"

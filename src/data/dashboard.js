@@ -30,7 +30,7 @@ export const projectStatusDistribution = [
 export const recentActivities = [
   { id: 1, action: 'ISO 9001 audit milestone completed', module: 'Projects', time: '10 min ago', type: 'success' },
   { id: 2, action: 'New lead from Textile Corp Pakistan', module: 'CRM', time: '25 min ago', type: 'info' },
-  { id: 4, action: 'Deal closed with PharmaCare - PKR 3.5M', module: 'Sales', time: '2 hours ago', type: 'success' },
+  { id: 4, action: 'Deal closed with PharmaCare - SAR 3.5M', module: 'Sales', time: '2 hours ago', type: 'success' },
   { id: 5, action: 'Customer Complaint Analysis overdue', module: 'Projects', time: '3 hours ago', type: 'danger' },
   { id: 7, action: 'Follow-up scheduled with BuildRight Construction', module: 'CRM', time: '5 hours ago', type: 'info' },
   { id: 8, action: 'Monthly sales target achieved for October', module: 'Sales', time: '6 hours ago', type: 'success' },

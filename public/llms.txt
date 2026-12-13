@@ -18,7 +18,7 @@ Meridian is built for teams that deliver ISO 9001, ISO 14001, ISO 45001, ISO 170
 - Audience: quality-management consultancies, ISO consultants, lead auditors, compliance teams.
 - Platform: web application (any modern browser); light, dark and system appearance; installable as a web app.
 - Data: records are kept in the browser's local storage in the current version; import and export via CSV, Excel and JSON.
-- Language: English. Currency in examples: Pakistani rupee (PKR).
+- Language: English. Currency in examples: Saudi riyal (SAR).
 
 ## Optional
 

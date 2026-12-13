@@ -5,7 +5,7 @@ import {
   ArrowRight, ShieldCheck, Filter, Search, Award, GitBranch, AlertTriangle
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { addDays, format } from 'date-fns';
+import { format } from 'date-fns';
 import PageHeader from '../../../components/ui/PageHeader';
 import StatCard from '../../../components/ui/StatCard';
 import SearchInput from '../../../components/ui/SearchInput';
@@ -28,6 +28,7 @@ import InfoTip from '../../../components/ui/InfoTip';
 import { scoreLead, findDuplicateLeads, LEAD_SCORING_RULES } from '../../../utils/leadScoring';
 import { leadSources, leadStatuses } from '../../../data/leads';
 import { formatCurrency, formatDate, generateId, formatNumber } from '../../../utils/format';
+import DealFormModal, { emptyDealForm, dealFromForm } from '../deals/DealFormModal';
 
 const emptyForm = {
   contactName: '', company: '', email: '', phone: '', source: 'Website', status: 'New',
@@ -43,6 +44,7 @@ export default function Leads() {
   const [viewLead, setViewLead] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [convertTarget, setConvertTarget] = useState(null);
+  const [dealForm, setDealForm] = useState(emptyDealForm);
   const [duplicateMatches, setDuplicateMatches] = useState([]);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [deals, setDeals] = useCollection('deals');
@@ -127,33 +129,35 @@ export default function Leads() {
     addToast(`Lead "${lead.contactName}" successfully marked as WON! 🎉`, 'success');
   };
 
-  // Lead -> deal conversion: creates a deal in the shared Deals/Pipeline collection
-  // and links it back to the lead so it cannot be converted twice.
-  const handleConvertToDeal = () => {
+  // Lead -> deal conversion: opens the same form as "Add Deal", filled in with what the
+  // lead already tells us. Nothing is saved until the form is submitted.
+  const handleOpenConvert = (lead) => {
+    setDealForm({
+      ...emptyDealForm,
+      name: [lead.company, lead.contactName].filter(Boolean).join(' — '),
+      company: lead.company || '',
+      contact: lead.contactName || '',
+      owner: lead.assignedTo || user?.fullName || '',
+      value: Number(lead.dealValue) || '',
+      tags: ['From lead', lead.source].filter(Boolean).join(', '),
+      notes: lead.notes || '',
+    });
+    setConvertTarget(lead);
+  };
+
+  // Creates the deal in the shared Deals/Pipeline collection and links it back to the
+  // lead so it cannot be converted twice.
+  const handleConvertToDeal = (e) => {
+    e.preventDefault();
     const lead = convertTarget;
     if (!lead) return;
-    const dealId = `deal-${generateId()}`;
-    const deal = {
-      id: dealId,
-      name: `${lead.company} — ${lead.contactName}`,
-      company: lead.company,
-      contact: lead.contactName,
-      owner: lead.assignedTo,
-      value: Number(lead.dealValue) || 0,
-      stage: 'Qualified',
-      probability: 40,
-      expectedClose: format(addDays(new Date(), 30), 'yyyy-MM-dd'),
-      status: 'Active',
-      tags: ['From lead', lead.source].filter(Boolean),
-      notes: lead.notes || '',
-      sourceLeadId: lead.id,
-    };
+    const deal = { id: `deal-${generateId()}`, ...dealFromForm(dealForm), sourceLeadId: lead.id };
     setDeals(prev => [deal, ...prev]);
     setLeads(prev => prev.map(l => (l.id === lead.id
-      ? { ...l, status: ['New', 'Contacted'].includes(l.status) ? 'Qualified' : l.status, convertedDealId: dealId }
+      ? { ...l, status: ['New', 'Contacted'].includes(l.status) ? 'Qualified' : l.status, convertedDealId: deal.id }
       : l)));
     setConvertTarget(null);
-    addToast(`Deal created for ${lead.company}. Find it in Deals and the Pipeline.`, 'success', 4000);
+    addToast(`Deal "${deal.name}" created. Find it in Deals.`, 'success', 4000);
   };
 
   const handleDelete = () => {
@@ -322,7 +326,7 @@ export default function Leads() {
                         </Link>
                       ) : l.status !== 'Lost' && (
                         <button
-                          onClick={() => setConvertTarget(l)}
+                          onClick={() => handleOpenConvert(l)}
                           className="p-1 text-gray-400 hover:text-brand hover:bg-primary-100 rounded"
                           title="Convert to deal"
                           aria-label={`Convert ${l.contactName} to a deal`}
@@ -492,7 +496,7 @@ export default function Leads() {
               </select>
             </div>
             <div>
-              <label htmlFor="leads-field-7" className="form-label">Value (PKR)</label>
+              <label htmlFor="leads-field-7" className="form-label">Value (SAR)</label>
               <input id="leads-field-7"
                 type="number"
                 min="0"
@@ -610,14 +614,23 @@ export default function Leads() {
       )}
 
       {/* Convert to Deal */}
-      <ConfirmDialog
+      <DealFormModal
         isOpen={!!convertTarget}
         onClose={() => setConvertTarget(null)}
-        onConfirm={handleConvertToDeal}
-        title="Convert lead to deal"
-        message={convertTarget ? `Create a Qualified deal for ${convertTarget.company}${Number(convertTarget.dealValue) ? ` worth ${formatCurrency(Number(convertTarget.dealValue))}` : ''}${convertTarget.assignedTo ? `, owned by ${convertTarget.assignedTo}` : ''}? The lead stays in your list and links to the new deal.` : ''}
-        confirmLabel="Create Deal"
-        variant="primary"
+        onSubmit={handleConvertToDeal}
+        title="Convert Lead to Deal"
+        submitLabel="Create Deal"
+        form={dealForm}
+        setForm={setDealForm}
+        intro={
+          <p className="flex items-start gap-2 p-3 rounded-xl border border-primary-300/70 bg-primary-50 text-xs text-gray-700">
+            <GitBranch size={14} className="text-brand shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Filled in from the lead <strong>{convertTarget?.contactName}</strong>. Check the details and change anything you need.
+              The lead stays in your list, linked to this deal.
+            </span>
+          </p>
+        }
       />
 
       {/* Delete Confirmation */}

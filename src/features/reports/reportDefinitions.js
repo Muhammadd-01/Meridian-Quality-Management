@@ -76,7 +76,7 @@ export const REPORTS = [
     module: 'CRM',
     title: 'Accounts by relationship',
     description: 'Company directory split by relationship type and portfolio value.',
-    formula: 'Companies grouped by relationship; value = Σ total spend (PKR).',
+    formula: 'Companies grouped by relationship; value = Σ total spend (SAR).',
     entities: ['companies'],
     build: ({ companies }) => {
       const rows = [...groupCount(companies, 'relationship')].map(([relationship, list]) => ({

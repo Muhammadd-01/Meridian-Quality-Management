@@ -256,12 +256,12 @@ export function computeDashboard({ leads = [], deals = [], contacts = [], accoun
   };
 }
 
-/** Compact PKR for axes and labels: PKR 1.2M, PKR 850K. */
-export function compactPKR(v) {
+/** Compact SAR for axes and labels: SAR 1.2M, SAR 850K. */
+export function compactMoney(v) {
   const n = Math.abs(v);
   const sign = v < 0 ? '-' : '';
-  if (n >= 1e9) return `${sign}PKR ${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`;
-  if (n >= 1e6) return `${sign}PKR ${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
-  if (n >= 1e3) return `${sign}PKR ${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '')}K`;
-  return `${sign}PKR ${Math.round(n).toLocaleString('en-US')}`;
+  if (n >= 1e9) return `${sign}SAR ${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`;
+  if (n >= 1e6) return `${sign}SAR ${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1e3) return `${sign}SAR ${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '')}K`;
+  return `${sign}SAR ${Math.round(n).toLocaleString('en-US')}`;
 }

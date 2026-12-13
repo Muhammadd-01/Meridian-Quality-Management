@@ -1,7 +1,7 @@
 import { poTotals } from '../data/operationsData';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => `PKR ${Math.round(n).toLocaleString('en-PK')}`;
+const money = (n) => `SAR ${Math.round(n).toLocaleString('en-US')}`;
 
 /** Opens a print-ready purchase order (Save as PDF from the print dialog). */
 export function printPurchaseOrder(po) {

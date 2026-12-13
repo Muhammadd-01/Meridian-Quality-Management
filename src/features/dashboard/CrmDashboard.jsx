@@ -18,7 +18,7 @@ import { useAuth } from '../../lib/auth';
 import { ENTITIES } from '../../data/entities';
 import { loadRemoteCollection } from '../../lib/remoteCollections';
 import { formatCurrency } from '../../utils/format';
-import { PERIODS, computeDashboard, compactPKR, dealValue } from './crmMetrics';
+import { PERIODS, computeDashboard, compactMoney, dealValue } from './crmMetrics';
 import {
   KpiTile, TrendColumns, StageColumns, Funnel, Donut, RankBars, Gauge, Panel, CountUp, DeltaChip,
 } from './dashboardCharts';
@@ -118,12 +118,12 @@ export default function CrmDashboard() {
   // Analyst highlights: short, actionable read-outs of the numbers below.
   const highlights = useMemo(() => {
     const out = [];
-    if (m.overdue.length) out.push({ tone: 'bad', icon: AlertTriangle, text: `${m.overdue.length} open deal${m.overdue.length === 1 ? ' is' : 's are'} past the expected close date (${compactPKR(m.overdue.reduce((s, d) => s + dealValue(d), 0))})`, to: '/sales-analytics/deals' });
+    if (m.overdue.length) out.push({ tone: 'bad', icon: AlertTriangle, text: `${m.overdue.length} open deal${m.overdue.length === 1 ? ' is' : 's are'} past the expected close date (${compactMoney(m.overdue.reduce((s, d) => s + dealValue(d), 0))})`, to: '/sales-analytics/deals' });
     if (m.staleLeads) out.push({ tone: 'warn', icon: Clock, text: `${m.staleLeads} open lead${m.staleLeads === 1 ? ' has' : 's have'} not been contacted in over 14 days`, to: '/sales-analytics/leads' });
     const topSource = [...m.sources].sort((a, b) => b.value - a.value)[0];
     if (topSource) out.push({ tone: 'good', icon: Flame, text: `${topSource.name} is the top lead source (${topSource.value} lead${topSource.value === 1 ? '' : 's'})`, to: '/sales-analytics/leads' });
     const hot = m.stages.slice().reverse().find(s => s.count && s.stage !== 'Lead');
-    if (hot) out.push({ tone: 'info', icon: Target, text: `${hot.count} deal${hot.count === 1 ? '' : 's'} in ${hot.stage} worth ${compactPKR(hot.value)}`, to: '/sales-analytics/deals' });
+    if (hot) out.push({ tone: 'info', icon: Target, text: `${hot.count} deal${hot.count === 1 ? '' : 's'} in ${hot.stage} worth ${compactMoney(hot.value)}`, to: '/sales-analytics/deals' });
     return out.slice(0, 4);
   }, [m]);
 
@@ -165,10 +165,10 @@ export default function CrmDashboard() {
           index={0}
           label="Open Pipeline"
           value={kpis.openValue}
-          format={compactPKR}
+          format={compactMoney}
           icon={Wallet}
           tone="teal"
-          sub={`${kpis.openCount} open · ${compactPKR(kpis.weighted)} weighted`}
+          sub={`${kpis.openCount} open · ${compactMoney(kpis.weighted)} weighted`}
           spark={m.spark.pipeline}
           info="Σ value of deals not Closed Won or Closed Lost. Weighted = Σ value × probability. Bars: value of deals created per period."
           to="/sales-analytics/deals"
@@ -177,7 +177,7 @@ export default function CrmDashboard() {
           index={1}
           label="Won Revenue"
           value={kpis.wonValue}
-          format={compactPKR}
+          format={compactMoney}
           icon={Trophy}
           tone="orange"
           delta={kpis.wonValueDelta}
@@ -204,7 +204,7 @@ export default function CrmDashboard() {
           index={3}
           label="Avg. Won Deal"
           value={kpis.avgWon}
-          format={compactPKR}
+          format={compactMoney}
           icon={GaugeIcon}
           tone="rust"
           delta={kpis.avgWonDelta}
@@ -243,7 +243,7 @@ export default function CrmDashboard() {
               { key: 'created', label: 'New deal value', color: 'var(--dash-seq-4)', countKey: 'createdCount' },
               { key: 'won', label: 'Won value', color: 'var(--dash-2)', countKey: 'wonCount' },
             ]}
-            format={compactPKR}
+            format={compactMoney}
             emptyText="No deals created or won in the last 12 periods."
           />
         </Panel>
@@ -283,12 +283,12 @@ export default function CrmDashboard() {
         <Panel
           className="xl:col-span-3"
           title="Pipeline by Stage"
-          subtitle={`${kpis.openCount} open deals · ${compactPKR(kpis.openValue)} total, ${compactPKR(kpis.weighted)} weighted`}
+          subtitle={`${kpis.openCount} open deals · ${compactMoney(kpis.openValue)} total, ${compactMoney(kpis.weighted)} weighted`}
           info="Full bar = deal value in the stage. Darker inner bar = probability-weighted value."
           action={<ViewLink to="/sales-analytics/deals">Open deals</ViewLink>}
         >
           {kpis.openCount ? (
-            <StageColumns stages={m.stages} format={compactPKR} />
+            <StageColumns stages={m.stages} format={compactMoney} />
           ) : (
             <Empty icon={Wallet} title="No open deals">Create a deal to see how value moves through Lead, Qualified, Proposal and Negotiation.</Empty>
           )}
@@ -333,7 +333,7 @@ export default function CrmDashboard() {
                 sub: o.won ? `${o.wonCount} won` : `${o.openCount} open`,
                 color: o.won ? 'var(--dash-seq-4)' : 'var(--dash-seq-2)',
               }))}
-              format={compactPKR}
+              format={compactMoney}
             />
           ) : (
             <Empty icon={Trophy} title="No deal owners yet">Assign an owner on each deal to see the leaderboard.</Empty>

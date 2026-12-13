@@ -223,7 +223,7 @@ export default function CRM() {
       { key: 'source', label: 'Source' },
       { key: 'status', label: 'Status' },
       { key: 'assignedTo', label: 'Owner' },
-      { key: 'dealValue', label: 'Value (PKR)' },
+      { key: 'dealValue', label: 'Value (SAR)' },
       { key: 'lastContact', label: 'Last Contact' },
     ]);
     addToast('CSV exported successfully', 'info');
@@ -811,7 +811,7 @@ export default function CRM() {
             </div>
           </div>
           <div>
-            <label htmlFor="crm-field-8" className="form-label">Deal Value (PKR)</label>
+            <label htmlFor="crm-field-8" className="form-label">Deal Value (SAR)</label>
             <input id="crm-field-8" {...register('dealValue')} type="number" className="form-input" placeholder="0" />
             {errors.dealValue && <p className="form-error">{errors.dealValue.message}</p>}
           </div>

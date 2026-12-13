@@ -122,7 +122,7 @@ export default function SalesAnalytics() {
       { key: 'customer', label: 'Customer' },
       { key: 'product', label: 'Service / Package' },
       { key: 'representative', label: 'Representative' },
-      { key: 'value', label: 'Value (PKR)' },
+      { key: 'value', label: 'Value (SAR)' },
       { key: 'date', label: 'Date' },
       { key: 'status', label: 'Status' },
     ]);
@@ -210,7 +210,7 @@ export default function SalesAnalytics() {
           <p className="text-lg font-bold text-brand mt-0.5">
             <AnimatedCounter value={84} suffix="%" />
           </p>
-          <p className="text-[10px] text-gray-400 mt-0.5">Target: PKR 60M</p>
+          <p className="text-[10px] text-gray-400 mt-0.5">Target: SAR 60M</p>
         </div>
         <div className="card p-3">
           <p className="text-[10px] uppercase font-semibold text-gray-400">Win Rate</p>
@@ -337,7 +337,7 @@ export default function SalesAnalytics() {
               </div>
             </div>
             <div className="mt-4 p-3 rounded-xl bg-primary-50/60 border border-primary-300/70 text-xs text-brand-strong">
-              💡 <strong>At current velocity:</strong> Q3 lands at 94.1% of quota. Closing 3 stalled enterprise deals (PKR 1.1M) pushes target past 100%.
+              💡 <strong>At current velocity:</strong> Q3 lands at 94.1% of quota. Closing 3 stalled enterprise deals (SAR 1.1M) pushes target past 100%.
             </div>
           </div>
           <button className="w-full mt-4 py-2 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors">

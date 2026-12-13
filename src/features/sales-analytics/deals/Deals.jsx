@@ -26,13 +26,7 @@ import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import { formatCurrency, formatDate, generateId } from '../../../utils/format';
-
-const stages = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'];
-
-const emptyForm = {
-  name: '', company: '', contact: '', owner: '', value: '', stage: 'Qualified', probability: 50,
-  expectedClose: '', status: 'Active', tags: '', notes: '',
-};
+import DealFormModal, { DEAL_FORM_STAGES as stages, emptyDealForm as emptyForm, dealFromForm } from './DealFormModal';
 
 export default function Deals() {
   const [deals, setDeals] = useCollection('deals');
@@ -97,18 +91,11 @@ export default function Deals() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const tagArray = formData.tags.split(',').map(t => t.trim()).filter(Boolean);
-
     if (editDeal) {
       setDeals(prev =>
         prev.map(d =>
           d.id === editDeal.id
-            ? {
-                ...formData,
-                value: Number(formData.value),
-                probability: Number(formData.probability),
-                tags: tagArray,
-              }
+            ? dealFromForm(formData)
             : d
         )
       );
@@ -116,10 +103,7 @@ export default function Deals() {
     } else {
       const newDeal = {
         id: `deal-${generateId()}`,
-        ...formData,
-        value: Number(formData.value),
-        probability: Number(formData.probability),
-        tags: tagArray,
+        ...dealFromForm(formData),
       };
       setDeals(prev => [newDeal, ...prev]);
       addToast('Deal successfully created!', 'success');
@@ -366,133 +350,15 @@ export default function Deals() {
       />
 
       {/* Add / Edit Modal */}
-      <Modal
+      <DealFormModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
+        onSubmit={handleSubmit}
         title={editDeal ? 'Edit Deal' : 'Create Sales Deal'}
-        size="md"
-        footer={
-          <>
-            <button className="btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
-            <button type="submit" form="deals-submit-form" className="btn-primary">
-              {editDeal ? 'Save Changes' : 'Create Deal'}
-            </button>
-          </>
-        }
-      >
-        <form id="deals-submit-form" onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="deals-field-1" className="form-label">Deal Title *</label>
-            <input id="deals-field-1"
-              type="text"
-              required
-              className="form-input"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="e.g. Apex Industrial — ISO 9001 Full Rollout"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="deals-field-2" className="form-label">Client Company *</label>
-              <input id="deals-field-2"
-                type="text"
-                required
-                className="form-input"
-                value={formData.company}
-                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="deals-field-3" className="form-label">Contact Person</label>
-              <input id="deals-field-3"
-                type="text"
-                className="form-input"
-                value={formData.contact}
-                onChange={(e) => setFormData({ ...formData, contact: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="deals-field-4" className="form-label">Contract Value (PKR)</label>
-              <input id="deals-field-4"
-                type="number"
-                min="0"
-                className="form-input"
-                value={formData.value}
-                onChange={(e) => setFormData({ ...formData, value: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="deals-field-5" className="form-label">Stage</label>
-              <select id="deals-field-5"
-                className="form-select"
-                value={formData.stage}
-                onChange={(e) => setFormData({ ...formData, stage: e.target.value })}
-              >
-                {stages.map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="deals-field-6" className="form-label">Probability (%)</label>
-              <input id="deals-field-6"
-                type="number"
-                min="0"
-                max="100"
-                className="form-input"
-                value={formData.probability}
-                onChange={(e) => setFormData({ ...formData, probability: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="deals-field-7" className="form-label">Deal Owner</label>
-              <input id="deals-field-7"
-                type="text"
-                className="form-input"
-                value={formData.owner}
-                onChange={(e) => setFormData({ ...formData, owner: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="deals-field-8" className="form-label">Expected Close Date</label>
-              <input id="deals-field-8"
-                type="date"
-                className="form-input"
-                value={formData.expectedClose}
-                onChange={(e) => setFormData({ ...formData, expectedClose: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="deals-field-9" className="form-label">Tags (comma separated)</label>
-            <input id="deals-field-9"
-              type="text"
-              className="form-input"
-              value={formData.tags}
-              onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="deals-field-10" className="form-label">Notes & Scope</label>
-            <textarea id="deals-field-10"
-              rows={2}
-              className="form-input"
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-            />
-          </div>
-        </form>
-      </Modal>
+        submitLabel={editDeal ? 'Save Changes' : 'Create Deal'}
+        form={formData}
+        setForm={setFormData}
+      />
 
       {/* View Deal Modal */}
       {viewDeal && (

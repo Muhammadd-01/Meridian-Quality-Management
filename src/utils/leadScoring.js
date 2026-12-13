@@ -3,7 +3,7 @@
  * external service; every point can be traced to a rule below.
  *
  *  Status          New 5 · Contacted 15 · Qualified 30 · Proposal 40 · Won 50 · Lost 0
- *  Deal value      ≥ PKR 3M 25 · ≥ 1.5M 18 · ≥ 750K 10 · > 0 5
+ *  Deal value      ≥ SAR 3M 25 · ≥ 1.5M 18 · ≥ 750K 10 · > 0 5
  *  Source          Referral 15 · Conference 12 · LinkedIn 10 · Website 8 · Cold Call 4 · Other 3
  *  Recency         last contact ≤ 7 days 10 · ≤ 30 days 5 · older 0
  *
@@ -13,7 +13,7 @@ import { differenceInCalendarDays, parseISO, isValid } from 'date-fns';
 
 export const LEAD_SCORING_RULES = [
   { factor: 'Status', points: 'New 5 · Contacted 15 · Qualified 30 · Proposal 40 · Won 50 · Lost 0' },
-  { factor: 'Deal value', points: '≥ PKR 3M 25 · ≥ 1.5M 18 · ≥ 750K 10 · any value 5' },
+  { factor: 'Deal value', points: '≥ SAR 3M 25 · ≥ 1.5M 18 · ≥ 750K 10 · any value 5' },
   { factor: 'Source', points: 'Referral 15 · Conference 12 · LinkedIn 10 · Website 8 · Cold Call 4 · Other 3' },
   { factor: 'Recency', points: 'Last contact ≤ 7 days 10 · ≤ 30 days 5' },
 ];
@@ -28,7 +28,7 @@ export function scoreLead(lead, today = new Date()) {
 
   const v = Number(lead.dealValue) || 0;
   const value = v >= 3000000 ? 25 : v >= 1500000 ? 18 : v >= 750000 ? 10 : v > 0 ? 5 : 0;
-  breakdown.push({ factor: 'Deal value', points: value, detail: v ? `PKR ${v.toLocaleString()}` : 'none' });
+  breakdown.push({ factor: 'Deal value', points: value, detail: v ? `SAR ${v.toLocaleString()}` : 'none' });
 
   const source = SOURCE_POINTS[lead.source] ?? 3;
   breakdown.push({ factor: 'Source', points: source, detail: lead.source || 'Other' });

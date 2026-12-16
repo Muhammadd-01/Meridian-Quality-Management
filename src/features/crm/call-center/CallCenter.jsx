@@ -6,10 +6,9 @@ import {
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
 import useCollection from '../../../hooks/useCollection';
 import { useSettings } from '../../../lib/settings';
-import { initialCallLog, CALL_DISPOSITIONS } from '../../../data/operationsData';
+import { CALL_DISPOSITIONS } from '../../../data/operationsData';
 import { generateId } from '../../../utils/format';
 import { MemberAvatar, Pill, MiniStat, Segmented } from '../../team/teamUi';
 
@@ -27,7 +26,7 @@ const DISPO_TONE = { Interested: 'success', 'Meeting booked': 'primary', 'Follow
 export default function CallCenter() {
   const addToast = useToast();
   const [{ profile }] = useSettings();
-  const [log, setLog] = useLocalStorage('meridian-call-log', initialCallLog);
+  const [log, setLog] = useCollection('callLog');
   const [contacts] = useCollection('contacts');
   const [, setComms] = useCollection('communications');
 

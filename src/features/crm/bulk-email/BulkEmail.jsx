@@ -7,12 +7,12 @@ import PageHeader from '../../../components/ui/PageHeader';
 import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
+import useCollection from '../../../hooks/useCollection';
 import useSort from '../../../hooks/useSort';
 import usePagination from '../../../hooks/usePagination';
 import { generateId } from '../../../utils/format';
 import {
-  initialEmailGroups, initialEmailClients, GROUP_COLORS, EMAIL_TEMPLATES,
+  GROUP_COLORS, EMAIL_TEMPLATES,
 } from '../../../data/bulkEmailData';
 
 const STATUSES = ['Active', 'Inactive', 'Unsubscribed'];
@@ -87,8 +87,55 @@ function BulkMenu({ id, label, icon: Icon, heading, options, onPick, open, setOp
 
 export default function BulkEmail() {
   const addToast = useToast();
-  const [groups, setGroups] = useLocalStorage('meridian-bulk-email-groups', initialEmailGroups);
-  const [clients, setClients] = useLocalStorage('meridian-bulk-email-clients', initialEmailClients);
+  const [contacts] = useCollection('contacts');
+  const [storedGroups, setStoredGroups] = useCollection('emailGroups');
+  const [clientSettings, setClientSettings] = useCollection('emailClients');
+
+  // Groups keep the order the user gives them (position), not the order the server returns.
+  const groups = useMemo(
+    () => [...storedGroups].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)),
+    [storedGroups]
+  );
+  const setGroups = (update) => {
+    const next = update instanceof Function ? update(groups) : update;
+    setStoredGroups(next.map((g, i) => (g.position === i ? g : { ...g, position: i })));
+  };
+
+  // The clients are the user's own Contacts that have an email address. Group
+  // membership, status and last-emailed date are kept per contact (emailClients);
+  // removing a client hides the contact here and never deletes it.
+  const clients = useMemo(() => {
+    const byContact = new Map(clientSettings.map(s => [s.contactId, s]));
+    return contacts
+      .filter(c => c.email && !byContact.get(c.id)?.removed)
+      .map(c => {
+        const s = byContact.get(c.id);
+        return {
+          id: c.id,
+          name: c.name,
+          email: c.email,
+          company: c.company || '',
+          groups: s?.groups || [],
+          status: s?.status || (c.status === 'Inactive' ? 'Inactive' : 'Active'),
+          lastEmailed: s?.lastEmailed ?? null,
+        };
+      });
+  }, [contacts, clientSettings]);
+  const setClients = (update) => {
+    const next = update instanceof Function ? update(clients) : update;
+    const nextById = new Map(next.map(c => [c.id, c]));
+    const byContact = new Map(clientSettings.map(s => [s.contactId, s]));
+    const changed = [];
+    clients.forEach(c => {
+      const n = nextById.get(c.id);
+      if (n && n.groups === c.groups && n.status === c.status && n.lastEmailed === c.lastEmailed) return;
+      const patch = n ? { groups: n.groups, status: n.status, lastEmailed: n.lastEmailed ?? null } : { removed: true };
+      changed.push({ ...(byContact.get(c.id) || { id: `bec-${c.id}`, contactId: c.id }), ...patch });
+    });
+    if (!changed.length) return;
+    const ids = new Set(changed.map(s => s.id));
+    setClientSettings(prev => [...prev.filter(s => !ids.has(s.id)), ...changed]);
+  };
 
   const [groupQuery, setGroupQuery] = useState('');
   const [query, setQuery] = useState('');

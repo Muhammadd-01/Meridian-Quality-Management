@@ -1,0 +1,75 @@
+using Meridian.Api.Features.Crm;
+using Meridian.Api.Infrastructure.Supabase;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Meridian.Api.Features.Records;
+
+/// <summary>Standard CRUD for a <see cref="StoredRecord"/> table; each user sees only their own rows (RLS).</summary>
+public abstract class StoredRecordsController(SupabaseRestClient db) : CrmControllerBase<StoredRecord>(db)
+{
+    protected override IReadOnlyList<string> SearchColumns { get; } = [];
+
+    protected override IReadOnlyDictionary<string, string> FilterColumns { get; } = new Dictionary<string, string>();
+
+    protected override IReadOnlyDictionary<string, string> SortColumns { get; } = new Dictionary<string, string>
+    {
+        ["createdAt"] = "created_at",
+        ["updatedAt"] = "updated_at",
+    };
+}
+
+[Route("api/customer-segments")]
+public sealed class CustomerSegmentsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "customer_segments";
+    protected override string IdPrefix => "seg";
+}
+
+[Route("api/activities")]
+public sealed class ActivitiesController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "activities";
+    protected override string IdPrefix => "act";
+}
+
+[Route("api/communications")]
+public sealed class CommunicationsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "communications";
+    protected override string IdPrefix => "comm";
+}
+
+[Route("api/email-groups")]
+public sealed class EmailGroupsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "email_groups";
+    protected override string IdPrefix => "grp";
+}
+
+[Route("api/email-clients")]
+public sealed class EmailClientsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "email_clients";
+    protected override string IdPrefix => "bec";
+}
+
+[Route("api/call-log")]
+public sealed class CallLogController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "call_log";
+    protected override string IdPrefix => "call";
+}
+
+[Route("api/quotations")]
+public sealed class QuotationsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "quotations";
+    protected override string IdPrefix => "quote";
+}
+
+[Route("api/purchase-orders")]
+public sealed class PurchaseOrdersController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "purchase_orders";
+    protected override string IdPrefix => "po";
+}

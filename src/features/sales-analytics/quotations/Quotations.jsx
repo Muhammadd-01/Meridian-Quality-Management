@@ -13,7 +13,7 @@ import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import Pagination from '../../../components/ui/Pagination';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
+import useCollection from '../../../hooks/useCollection';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
@@ -24,11 +24,10 @@ const todayKey = () => new Date().toISOString().slice(0, 10);
 // "Expired" is derived: a sent quotation whose validity date has passed.
 const displayStatus = (q) => (q.status === 'Sent' && q.expiryDate && q.expiryDate < todayKey() ? 'Expired' : q.status);
 const NEXT_STATUSES = { Draft: ['Sent'], Sent: ['Accepted', 'Declined'], Accepted: [], Declined: ['Draft'] };
-import { initialQuotations } from '../../../data/salesAnalyticsData';
 import { formatCurrency, formatDate, generateId } from '../../../utils/format';
 
 export default function Quotations() {
-  const [quotations, setQuotations] = useLocalStorage('meridian-quotations', initialQuotations);
+  const [quotations, setQuotations] = useCollection('quotations');
   const [statusFilter, setStatusFilter] = useState('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [viewQuote, setViewQuote] = useState(null);

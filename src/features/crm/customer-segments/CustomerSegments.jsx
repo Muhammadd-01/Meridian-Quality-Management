@@ -12,17 +12,16 @@ import ProgressBar from '../../../components/ui/ProgressBar';
 import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
+import useCollection from '../../../hooks/useCollection';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import Pagination from '../../../components/ui/Pagination';
-import { initialSegments } from '../../../data/crmData';
 import { formatCurrency, formatNumber, formatDate, generateId } from '../../../utils/format';
 
 export default function CustomerSegments() {
-  const [segments, setSegments] = useLocalStorage('meridian-customer-segments', initialSegments);
+  const [segments, setSegments] = useCollection('segments');
   const [modalOpen, setModalOpen] = useState(false);
   const [editSegment, setEditSegment] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);

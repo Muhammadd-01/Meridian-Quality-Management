@@ -13,15 +13,14 @@ import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import Pagination from '../../../components/ui/Pagination';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
+import useCollection from '../../../hooks/useCollection';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
-import { initialCommunications } from '../../../data/crmData';
 import { generateId } from '../../../utils/format';
 
 export default function CallsEmails() {
-  const [comms, setComms] = useLocalStorage('meridian-calls-emails', initialCommunications);
+  const [comms, setComms] = useCollection('communications');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'calls' | 'emails'
   const [directionFilter, setDirectionFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');

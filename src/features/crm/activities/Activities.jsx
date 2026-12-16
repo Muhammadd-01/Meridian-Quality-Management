@@ -13,12 +13,11 @@ import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import Pagination from '../../../components/ui/Pagination';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
+import useCollection from '../../../hooks/useCollection';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
-import { initialActivities } from '../../../data/crmData';
 import { generateId } from '../../../utils/format';
 
 const activityTypeIcons = {
@@ -29,7 +28,7 @@ const activityTypeIcons = {
 };
 
 export default function Activities() {
-  const [activities, setActivities] = useLocalStorage('meridian-activities', initialActivities);
+  const [activities, setActivities] = useCollection('activities');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');

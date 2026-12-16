@@ -6,7 +6,8 @@
  * without duplicating storage keys or seed data.
  *
  * Persistence note: collections with a `remote` resource (Companies/Accounts,
- * Contacts, Leads, Deals, Tasks, Follow-ups) are stored in Supabase through the ASP.NET Core API
+ * Contacts, Leads, Deals, Tasks, Follow-ups, Segments, Activities, Calls &
+ * Emails, Bulk Email, Call Center log, Quotations, Purchase Orders) are stored in Supabase through the ASP.NET Core API
  * and only cached in this browser. Every other collection lives in this
  * browser's localStorage and is seeded with demo records on first use.
  */
@@ -106,6 +107,7 @@ export const ENTITIES = {
   segments: {
     type: 'segments',
     key: 'meridian-customer-segments',
+    remote: 'customer-segments', // stored in Supabase via the API (/api/customer-segments)
     seed: demo(initialSegments),
     demoSeed: initialSegments,
     label: 'Customer Segments',
@@ -132,6 +134,7 @@ export const ENTITIES = {
   activities: {
     type: 'activities',
     key: 'meridian-activities',
+    remote: 'activities', // stored in Supabase via the API (/api/activities)
     seed: demo(initialActivities),
     demoSeed: initialActivities,
     label: 'Activities',
@@ -160,6 +163,7 @@ export const ENTITIES = {
   communications: {
     type: 'communications',
     key: 'meridian-calls-emails',
+    remote: 'communications', // stored in Supabase via the API (/api/communications)
     seed: demo(initialCommunications),
     demoSeed: initialCommunications,
     label: 'Calls & Emails',
@@ -250,6 +254,7 @@ export const ENTITIES = {
   quotations: {
     type: 'quotations',
     key: 'meridian-quotations',
+    remote: 'quotations', // stored in Supabase via the API (/api/quotations)
     seed: demo(initialQuotations),
     demoSeed: initialQuotations,
     label: 'Quotations',
@@ -554,6 +559,7 @@ export const ENTITIES = {
   purchaseOrders: {
     type: 'purchaseOrders',
     key: 'meridian-purchase-orders',
+    remote: 'purchase-orders', // stored in Supabase via the API (/api/purchase-orders)
     seed: demo(initialPurchaseOrders),
     demoSeed: initialPurchaseOrders,
     label: 'Purchase Orders',
@@ -576,6 +582,58 @@ export const ENTITIES = {
       { key: 'itemCount', label: 'Line Items', type: 'number', accessor: r => r.items?.length || 0 },
       { key: 'total', label: 'Total (SAR)', type: 'number', accessor: r => Math.round(poTotals(r).total) },
       { key: 'requestedBy', label: 'Requested By' },
+      { key: 'notes', label: 'Notes' },
+    ],
+  },
+  emailGroups: {
+    type: 'emailGroups',
+    key: 'meridian-bulk-email-groups',
+    remote: 'email-groups', // stored in Supabase via the API (/api/email-groups)
+    seed: [],
+    label: 'Email Groups',
+    singular: 'Email Group',
+    module: 'CRM',
+    path: '/crm/bulk-email',
+    title: r => r.name,
+    subtitle: () => 'Bulk Email group',
+    searchFields: ['name'],
+    importable: false,
+    fields: [{ key: 'name', label: 'Group Name', required: true }],
+  },
+  emailClients: {
+    // Bulk Email settings per contact (groups, status, last emailed). The
+    // clients themselves are the user's Contacts.
+    type: 'emailClients',
+    key: 'meridian-bulk-email-clients',
+    remote: 'email-clients', // stored in Supabase via the API (/api/email-clients)
+    seed: [],
+    label: 'Bulk Email Settings',
+    singular: 'Bulk Email Setting',
+    module: 'CRM',
+    path: null, // not a searchable record of its own
+    title: r => r.contactId,
+    searchFields: [],
+    importable: false,
+    fields: [],
+  },
+  callLog: {
+    type: 'callLog',
+    key: 'meridian-call-log',
+    remote: 'call-log', // stored in Supabase via the API (/api/call-log)
+    seed: [],
+    label: 'Call Log',
+    singular: 'Call',
+    module: 'CRM',
+    path: '/crm/call-center',
+    title: r => r.name || r.number,
+    subtitle: r => [r.direction, r.number].filter(Boolean).join(' · '),
+    searchFields: ['name', 'number', 'notes'],
+    importable: false,
+    fields: [
+      { key: 'name', label: 'Name' },
+      { key: 'number', label: 'Number' },
+      { key: 'direction', label: 'Direction' },
+      { key: 'disposition', label: 'Disposition' },
       { key: 'notes', label: 'Notes' },
     ],
   },

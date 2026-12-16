@@ -73,3 +73,45 @@ public sealed class PurchaseOrdersController(SupabaseRestClient db) : StoredReco
     protected override string Table => "purchase_orders";
     protected override string IdPrefix => "po";
 }
+
+[Route("api/projects")]
+public sealed class ProjectsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "projects";
+    protected override string IdPrefix => "proj";
+}
+
+[Route("api/team-members")]
+public sealed class TeamMembersController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "team_members";
+    protected override string IdPrefix => "tm";
+}
+
+[Route("api/timesheets")]
+public sealed class TimesheetsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "timesheets";
+    protected override string IdPrefix => "ts";
+}
+
+[Route("api/attendance")]
+public sealed class AttendanceController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "attendance";
+    protected override string IdPrefix => "att";
+}
+
+[Route("api/daily-tasks")]
+public sealed class DailyTasksController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "daily_tasks";
+    protected override string IdPrefix => "dt";
+}
+
+[Route("api/captured-leads")]
+public sealed class CapturedLeadsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "captured_leads";
+    protected override string IdPrefix => "cl";
+}

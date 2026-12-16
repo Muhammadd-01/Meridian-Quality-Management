@@ -13,18 +13,16 @@ import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import Pagination from '../../../components/ui/Pagination';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import useCollection from '../../../hooks/useCollection';
 import WeeklySummary from './WeeklySummary';
-import { initialTimesheets } from '../../../data/projectManagementData';
 import { formatDate, generateId } from '../../../utils/format';
 
 export default function Timesheets() {
-  const [timesheets, setTimesheets] = useLocalStorage('meridian-timesheets', initialTimesheets);
+  const [timesheets, setTimesheets] = useCollection('timesheets');
   const [statusFilter, setStatusFilter] = useState('All');
   const [projectFilter, setProjectFilter] = useState('All');
   const [modalOpen, setModalOpen] = useState(false);

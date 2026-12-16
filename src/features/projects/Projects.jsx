@@ -37,10 +37,9 @@ import ProgressBar from '../../components/ui/ProgressBar';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { useToast } from '../../components/ui/Toast';
-import useLocalStorage from '../../hooks/useLocalStorage';
+import useCollection from '../../hooks/useCollection';
 import useQuickAction from '../../hooks/useQuickAction';
 import { useSearchParams } from 'react-router-dom';
-import { initialProjects } from '../../data/projects';
 import { formatCurrency, formatDate, generateId } from '../../utils/format';
 import ProjectMilestones, { milestonePercent } from './ProjectMilestones';
 import {
@@ -76,7 +75,7 @@ const priorities = ['All', 'High', 'Medium', 'Low'];
 
 export default function Projects() {
   // Persistence via localStorage with seed fallback
-  const [projects, setProjects] = useLocalStorage('meridian-projects-v2', initialProjects);
+  const [projects, setProjects] = useCollection('projects');
 
   // Filter & Search states
   const [urlParams] = useSearchParams();

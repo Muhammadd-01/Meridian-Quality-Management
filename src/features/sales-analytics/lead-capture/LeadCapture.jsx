@@ -12,7 +12,7 @@ import useLocalStorage from '../../../hooks/useLocalStorage';
 import useCollection from '../../../hooks/useCollection';
 import { useSettings } from '../../../lib/settings';
 import { CHART, TOOLTIP_STYLE } from '../../../lib/chartColors';
-import { initialCapturedLeads, LEAD_PLATFORMS, SIMULATED_LEADS } from '../../../data/operationsData';
+import { LEAD_PLATFORMS, SIMULATED_LEADS } from '../../../data/operationsData';
 import { generateId } from '../../../utils/format';
 import { MemberAvatar, Pill, MiniStat, Segmented } from '../../team/teamUi';
 
@@ -34,7 +34,7 @@ function makeLead(platform) {
 export default function LeadCapture() {
   const addToast = useToast();
   const [{ profile }] = useSettings();
-  const [captured, setCaptured] = useLocalStorage('meridian-captured-leads', initialCapturedLeads);
+  const [captured, setCaptured] = useCollection('capturedLeads');
   const [connections, setConnections] = useLocalStorage('meridian-lead-sources', { Facebook: true, LinkedIn: true });
   const [, setLeads] = useCollection('leads');
   const [syncing, setSyncing] = useState(null);

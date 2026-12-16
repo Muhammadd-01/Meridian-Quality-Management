@@ -7,7 +7,8 @@
  *
  * Persistence note: collections with a `remote` resource (Companies/Accounts,
  * Contacts, Leads, Deals, Tasks, Follow-ups, Segments, Activities, Calls &
- * Emails, Bulk Email, Call Center log, Quotations, Purchase Orders) are stored in Supabase through the ASP.NET Core API
+ * Emails, Bulk Email, Call Center log, Quotations, Purchase Orders, Projects, Team, Timesheets,
+ * Check-in & Check-out, Daily Tasks, Social Lead Capture) are stored in Supabase through the ASP.NET Core API
  * and only cached in this browser. Every other collection lives in this
  * browser's localStorage and is seeded with demo records on first use.
  */
@@ -284,6 +285,7 @@ export const ENTITIES = {
   projects: {
     type: 'projects',
     key: 'meridian-projects-v2',
+    remote: 'projects', // stored in Supabase via the API (/api/projects)
     seed: demo(initialProjects),
     demoSeed: initialProjects,
     label: 'Projects',
@@ -348,6 +350,7 @@ export const ENTITIES = {
   team: {
     type: 'team',
     key: 'meridian-team',
+    remote: 'team-members', // stored in Supabase via the API (/api/team-members)
     seed: demo(initialTeamMembers),
     demoSeed: initialTeamMembers,
     label: 'Team',
@@ -377,6 +380,7 @@ export const ENTITIES = {
   timesheets: {
     type: 'timesheets',
     key: 'meridian-timesheets',
+    remote: 'timesheets', // stored in Supabase via the API (/api/timesheets)
     seed: demo(initialTimesheets),
     demoSeed: initialTimesheets,
     label: 'Timesheets',
@@ -431,6 +435,7 @@ export const ENTITIES = {
   dailyTasks: {
     type: 'dailyTasks',
     key: 'meridian-daily-tasks',
+    remote: 'daily-tasks', // stored in Supabase via the API (/api/daily-tasks)
     seed: demo(initialDailyTasks),
     demoSeed: initialDailyTasks,
     label: 'Daily Tasks',
@@ -635,6 +640,54 @@ export const ENTITIES = {
       { key: 'direction', label: 'Direction' },
       { key: 'disposition', label: 'Disposition' },
       { key: 'notes', label: 'Notes' },
+    ],
+  },
+  attendance: {
+    // Check-in & Check-out: one record per user per day.
+    type: 'attendance',
+    key: 'meridian-attendance',
+    remote: 'attendance', // stored in Supabase via the API (/api/attendance)
+    seed: [],
+    label: 'Attendance',
+    singular: 'Attendance Record',
+    module: 'Team',
+    path: '/team/attendance',
+    title: r => [r.member, r.date].filter(Boolean).join(' · '),
+    subtitle: r => [r.checkIn, r.checkOut, r.mode].filter(Boolean).join(' · '),
+    searchFields: ['member', 'date', 'mode'],
+    importable: false,
+    fields: [
+      { key: 'member', label: 'Member' },
+      { key: 'date', label: 'Date', type: 'date' },
+      { key: 'checkIn', label: 'Check-in' },
+      { key: 'checkOut', label: 'Check-out' },
+      { key: 'mode', label: 'Mode' },
+    ],
+  },
+  capturedLeads: {
+    // Social Lead Capture inbox (Facebook / LinkedIn lead forms).
+    type: 'capturedLeads',
+    key: 'meridian-captured-leads',
+    remote: 'captured-leads', // stored in Supabase via the API (/api/captured-leads)
+    seed: [],
+    label: 'Captured Leads',
+    singular: 'Captured Lead',
+    module: 'Sales',
+    path: '/sales-analytics/lead-capture',
+    title: r => r.name,
+    subtitle: r => [r.company, r.platform, r.status].filter(Boolean).join(' · '),
+    searchFields: ['name', 'company', 'email', 'form'],
+    statusField: 'status',
+    importable: false,
+    fields: [
+      { key: 'name', label: 'Name', required: true },
+      { key: 'company', label: 'Company' },
+      { key: 'jobTitle', label: 'Job Title' },
+      { key: 'email', label: 'Email', type: 'email' },
+      { key: 'phone', label: 'Phone' },
+      { key: 'platform', label: 'Platform' },
+      { key: 'form', label: 'Form' },
+      { key: 'status', label: 'Status' },
     ],
   },
 };

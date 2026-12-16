@@ -5,9 +5,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import { useToast } from '../../components/ui/Toast';
-import useLocalStorage from '../../hooks/useLocalStorage';
 import useCollection from '../../hooks/useCollection';
-import { initialAttendance } from '../../data/teamData';
 import { generateId } from '../../utils/format';
 import {
   MemberAvatar, ProgressRing, Pill, DeptChip, MiniStat, useTeamMembers, useNow,
@@ -38,7 +36,7 @@ export default function Attendance() {
   const addToast = useToast();
   const now = useNow(1000);
   const { members, me, departmentOf } = useTeamMembers();
-  const [records, setRecords] = useLocalStorage('meridian-attendance', initialAttendance);
+  const [records, setRecords] = useCollection('attendance');
   const [leaves] = useCollection('leaveRequests');
   const [mode, setMode] = useState('Office');
   const [dept, setDept] = useState('all');

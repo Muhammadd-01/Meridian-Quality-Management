@@ -14,12 +14,10 @@ import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import Pagination from '../../../components/ui/Pagination';
 import { useToast } from '../../../components/ui/Toast';
-import useLocalStorage from '../../../hooks/useLocalStorage';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
-import { initialTasks } from '../../../data/projectManagementData';
 import useCollection from '../../../hooks/useCollection';
 import { formatDate, generateId } from '../../../utils/format';
 import { ENTITIES } from '../../../data/entities';
@@ -33,7 +31,7 @@ const taskExportFields = [
 ];
 
 export default function Tasks() {
-  const [tasks, setTasks] = useLocalStorage('meridian-tasks', initialTasks);
+  const [tasks, setTasks] = useCollection('tasks');
   const [statusFilter, setStatusFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
   const [projectFilter, setProjectFilter] = useState('All');

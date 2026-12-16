@@ -22,6 +22,8 @@ export const VISIBLE_PAGES = [
   '/sales-analytics/deals',
   '/crm/contacts',
   '/crm/accounts',
+  '/projects/tasks',
+  '/team/follow-ups',
   '/users',
   '/settings',
 ];

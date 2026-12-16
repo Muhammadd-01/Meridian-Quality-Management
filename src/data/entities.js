@@ -6,7 +6,7 @@
  * without duplicating storage keys or seed data.
  *
  * Persistence note: collections with a `remote` resource (Companies/Accounts,
- * Contacts, Leads, Deals) are stored in Supabase through the ASP.NET Core API
+ * Contacts, Leads, Deals, Tasks, Follow-ups) are stored in Supabase through the ASP.NET Core API
  * and only cached in this browser. Every other collection lives in this
  * browser's localStorage and is seeded with demo records on first use.
  */
@@ -308,6 +308,7 @@ export const ENTITIES = {
   tasks: {
     type: 'tasks',
     key: 'meridian-tasks',
+    remote: 'tasks', // stored in Supabase via the API (/api/tasks)
     seed: demo(initialTasks),
     demoSeed: initialTasks,
     label: 'Tasks',
@@ -477,6 +478,7 @@ export const ENTITIES = {
   followUps: {
     type: 'followUps',
     key: 'meridian-follow-ups',
+    remote: 'follow-ups', // stored in Supabase via the API (/api/follow-ups)
     seed: demo(initialFollowUps),
     demoSeed: initialFollowUps,
     label: 'Follow-ups',

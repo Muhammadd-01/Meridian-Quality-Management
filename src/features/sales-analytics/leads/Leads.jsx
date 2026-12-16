@@ -33,6 +33,26 @@ import DealFormModal, { emptyDealForm, dealFromForm } from '../deals/DealFormMod
 const emptyForm = {
   contactName: '', company: '', email: '', phone: '', source: 'Website', status: 'New',
   assignedTo: '', dealValue: '', lastContact: '', notes: '',
+  leadOwner: '', salutation: '', firstName: '', lastName: '', title: '', fax: '', mobile: '',
+  website: '', industry: '', employees: '', annualRevenue: '', rating: '', emailOptOut: false,
+  secondaryEmail: '', street: '', city: '', state: '', zipCode: '', country: '', description: '',
+};
+
+const LEAD_SALUTATIONS = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Prof.'];
+const LEAD_INDUSTRIES = [
+  '', 'ASP (Application Service Provider)', 'Data/Telecom OEM', 'ERP (Enterprise Resource Planning)',
+  'Government/Military', 'Large Enterprise', 'ManagementISV', 'MSP (Management Service Provider)',
+  'Network Equipment Enterprise', 'Non-management ISV', 'Optical Networking', 'Service Provider',
+  'Small/Medium Enterprise', 'Storage Equipment', 'Storage Service Provider', 'Systems Integrator',
+  'Wireless Industry',
+];
+const LEAD_RATINGS = ['', 'Acquired', 'Active', 'Market Failed', 'Project Cancelled', 'Shut Down'];
+
+/** Older leads only have contactName: split it so the edit form shows first and last name. */
+const splitContactName = (name = '') => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return { firstName: '', lastName: parts[0] || '' };
+  return { firstName: parts.slice(0, -1).join(' '), lastName: parts[parts.length - 1] };
 };
 
 export default function Leads() {
@@ -76,7 +96,7 @@ export default function Leads() {
   // A new lead starts blank, owned by whoever is adding it and last contacted today.
   const handleOpenAdd = () => {
     setEditLead(null);
-    setFormData({ ...emptyForm, assignedTo: user?.fullName || '', lastContact: format(new Date(), 'yyyy-MM-dd') });
+    setFormData({ ...emptyForm, leadOwner: user?.fullName || '', assignedTo: user?.fullName || '', lastContact: format(new Date(), 'yyyy-MM-dd') });
     setDuplicateMatches([]);
     setAllowDuplicate(false);
     setModalOpen(true);
@@ -87,16 +107,50 @@ export default function Leads() {
 
   const handleOpenEdit = (l) => {
     setEditLead(l);
-    setFormData({ ...emptyForm, ...l, lastContact: l.lastContact || '' });
+    const names = l.firstName || l.lastName
+      ? { firstName: l.firstName || '', lastName: l.lastName || '' }
+      : splitContactName(l.contactName);
+    setFormData({ ...emptyForm, ...l, ...names, lastContact: l.lastContact || '' });
     setDuplicateMatches([]);
     setAllowDuplicate(false);
     setModalOpen(true);
   };
 
+  const setField = (key, value) => setFormData(prev => ({ ...prev, [key]: value }));
+
+  const leadInput = (key, label, { type = 'text', ...rest } = {}) => (
+    <div>
+      <label htmlFor={`leads-field-${key}`} className="form-label">{label}</label>
+      <input id={`leads-field-${key}`}
+        type={type}
+        className="form-input"
+        value={formData[key] ?? ''}
+        onChange={(e) => setField(key, e.target.value)}
+        {...rest}
+      />
+    </div>
+  );
+
+  const leadSelect = (key, label, options) => (
+    <div>
+      <label htmlFor={`leads-field-${key}`} className="form-label">{label}</label>
+      <select id={`leads-field-${key}`}
+        className="form-select"
+        value={formData[key] ?? ''}
+        onChange={(e) => setField(key, e.target.value)}
+      >
+        {options.map(o => <option key={o} value={o}>{o || '-None-'}</option>)}
+      </select>
+    </div>
+  );
+
   const handleSubmit = (e) => {
     e.preventDefault();
+    // The rest of the CRM (list, search, scoring, deals) reads contactName, so keep it in step.
+    const contactName = [formData.firstName, formData.lastName].map(v => (v || '').trim()).filter(Boolean).join(' ');
+    const record = { ...formData, contactName };
     // Duplicate detection: same email, or same contact name at the same company.
-    const dups = findDuplicateLeads(formData, leads, editLead?.id);
+    const dups = findDuplicateLeads(record, leads, editLead?.id);
     if (dups.length && !allowDuplicate) {
       setDuplicateMatches(dups);
       return;
@@ -105,7 +159,7 @@ export default function Leads() {
       setLeads(prev =>
         prev.map(l =>
           l.id === editLead.id
-            ? { ...formData, dealValue: Number(formData.dealValue) }
+            ? { ...record, dealValue: Number(formData.dealValue) }
             : l
         )
       );
@@ -113,7 +167,7 @@ export default function Leads() {
     } else {
       const newLead = {
         id: `lead-${generateId()}`,
-        ...formData,
+        ...record,
         dealValue: Number(formData.dealValue),
       };
       setLeads(prev => [newLead, ...prev]);
@@ -262,14 +316,11 @@ export default function Leads() {
           <table className="data-table [&_th]:whitespace-normal [&_th]:align-bottom [&_th]:px-3 [&_td]:px-3">
             <thead>
               <tr>
-                <th>Lead & Organization</th>
-                <th>Contact Information</th>
-                <th>Channel Source</th>
-                <th>Opportunity Value</th>
-                <th>Consultant Owner</th>
-                <th>Status</th>
-                <th><span className="inline-flex items-center gap-1">Score <InfoTip text={scoringHelp} /></span></th>
-                <th>Last Touch</th>
+                <th>Lead Name</th>
+                <th>Company</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Lead Source</th>
                 <th className="w-28">Actions</th>
               </tr>
             </thead>
@@ -283,36 +334,15 @@ export default function Leads() {
                       </div>
                       <div className="min-w-0 max-w-[10rem]">
                         <p className="font-semibold text-xs text-gray-900 truncate" title={l.contactName}>{l.contactName}</p>
-                        <p className="text-2xs text-gray-500 truncate" title={l.company}>{l.company}</p>
                       </div>
                     </div>
                   </td>
-                  <td>
-                    <p className="text-xs text-gray-700 truncate max-w-[8.5rem]" title={l.email}>{l.email}</p>
-                    <p className="text-2xs text-gray-400">{l.phone}</p>
-                  </td>
+                  <td><p className="text-xs text-gray-700 truncate max-w-[12rem]" title={l.company}>{l.company}</p></td>
+                  <td><p className="text-xs text-gray-700 truncate max-w-[12rem]" title={l.email}>{l.email}</p></td>
+                  <td><p className="text-xs text-gray-700">{l.phone}</p></td>
                   <td>
                     <span className="badge-secondary text-2xs font-medium">{l.source}</span>
                   </td>
-                  <td>
-                    <span className="text-xs font-bold text-brand">
-                      {formatCurrency(l.dealValue)}
-                    </span>
-                  </td>
-                  <td><span className="text-xs text-gray-700">{l.assignedTo}</span></td>
-                  <td><StatusBadge status={l.status} /></td>
-                  <td>
-                    {(() => {
-                      const { score, grade } = scoreLead(l);
-                      return (
-                        <span className="inline-flex items-center gap-1.5" title={`Lead score ${score}/100 (${grade})`}>
-                          <span className="text-xs font-bold text-gray-800 tabular-nums">{score}</span>
-                          <span className={`${gradeStyles[grade]} text-2xs`}>{grade}</span>
-                        </span>
-                      );
-                    })()}
-                  </td>
-                  <td><span className="text-2xs text-gray-500">{formatDate(l.lastContact)}</span></td>
                   <td>
                     <div className="flex items-center gap-0.5">
                       {l.convertedDealId ? (
@@ -398,7 +428,7 @@ export default function Leads() {
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editLead ? 'Edit Lead Details' : 'Capture New Lead'}
-        size="md"
+        size="lg"
         footer={
           <>
             <button className="btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
@@ -423,118 +453,84 @@ export default function Leads() {
               </label>
             </div>
           )}
+          <h4 className="font-semibold text-gray-800 text-xs">Lead Information</h4>
           <div className="grid grid-cols-2 gap-3">
+            {leadInput('leadOwner', 'Lead Owner')}
             <div>
-              <label htmlFor="leads-field-1" className="form-label">Contact Name *</label>
-              <input id="leads-field-1"
-                type="text"
-                required
-                className="form-input"
-                value={formData.contactName}
-                onChange={(e) => setFormData({ ...formData, contactName: e.target.value })}
-                placeholder="e.g. Muhammad Azhar"
-              />
+              <label htmlFor="leads-field-firstName" className="form-label">First Name</label>
+              <div className="flex gap-2">
+                <select
+                  aria-label="Salutation"
+                  className="form-select w-24 shrink-0"
+                  value={formData.salutation}
+                  onChange={(e) => setField('salutation', e.target.value)}
+                >
+                  {LEAD_SALUTATIONS.map(s => <option key={s} value={s}>{s || '-None-'}</option>)}
+                </select>
+                <input id="leads-field-firstName"
+                  type="text"
+                  className="form-input"
+                  value={formData.firstName}
+                  onChange={(e) => setField('firstName', e.target.value)}
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="leads-field-2" className="form-label">Company / Account *</label>
-              <input id="leads-field-2"
-                type="text"
-                required
-                className="form-input"
-                value={formData.company}
-                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                placeholder="e.g. Textile Corp Pakistan"
-              />
+            {leadInput('lastName', 'Last Name *', { required: true })}
+            {leadInput('title', 'Title')}
+            {leadInput('company', 'Company *', { required: true, placeholder: 'e.g. Textile Corp Pakistan' })}
+            {leadInput('email', 'Email *', { type: 'email', required: true })}
+            {leadInput('phone', 'Phone')}
+            {leadInput('fax', 'Fax')}
+            {leadInput('mobile', 'Mobile')}
+            {leadInput('website', 'Website', { placeholder: 'https://' })}
+            {leadSelect('source', 'Lead Source', leadSources)}
+            {leadSelect('status', 'Lead Status', leadStatuses)}
+            {leadSelect('industry', 'Industry', LEAD_INDUSTRIES)}
+            {leadInput('employees', 'No. of Employees', { type: 'number', min: '0' })}
+            {leadInput('annualRevenue', 'Annual Revenue (SAR)', { type: 'number', min: '0' })}
+            {leadSelect('rating', 'Rating', LEAD_RATINGS)}
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 text-xs text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={!!formData.emailOptOut}
+                  onChange={(e) => setField('emailOptOut', e.target.checked)}
+                />
+                Email Opt Out
+              </label>
             </div>
+            {leadInput('secondaryEmail', 'Secondary Email', { type: 'email' })}
+            {leadInput('dealValue', 'Value (SAR)', { type: 'number', min: '0' })}
+            {leadInput('assignedTo', 'Assigned Consultant')}
+            {leadInput('lastContact', 'Last Contact', { type: 'date' })}
           </div>
 
+          <h4 className="font-semibold text-gray-800 text-xs">Address Information</h4>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="leads-field-3" className="form-label">Email *</label>
-              <input id="leads-field-3"
-                type="email"
-                required
-                className="form-input"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="leads-field-4" className="form-label">Phone</label>
-              <input id="leads-field-4"
-                type="text"
-                className="form-input"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              />
-            </div>
+            {leadInput('street', 'Street')}
+            {leadInput('city', 'City')}
+            {leadInput('state', 'State')}
+            {leadInput('zipCode', 'Zip Code')}
+            {leadInput('country', 'Country')}
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="leads-field-5" className="form-label">Lead Source</label>
-              <select id="leads-field-5"
-                className="form-select"
-                value={formData.source}
-                onChange={(e) => setFormData({ ...formData, source: e.target.value })}
-              >
-                {leadSources.map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="leads-field-6" className="form-label">Pipeline Status</label>
-              <select id="leads-field-6"
-                className="form-select"
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-              >
-                {leadStatuses.map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="leads-field-7" className="form-label">Value (SAR)</label>
-              <input id="leads-field-7"
-                type="number"
-                min="0"
-                className="form-input"
-                value={formData.dealValue}
-                onChange={(e) => setFormData({ ...formData, dealValue: e.target.value })}
-              />
-            </div>
+          <h4 className="font-semibold text-gray-800 text-xs">Description Information</h4>
+          <div>
+            <label htmlFor="leads-field-description" className="form-label">Description</label>
+            <textarea id="leads-field-description"
+              rows={2}
+              className="form-input"
+              value={formData.description}
+              onChange={(e) => setField('description', e.target.value)}
+            />
           </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="leads-field-8" className="form-label">Assigned Consultant</label>
-              <input id="leads-field-8"
-                type="text"
-                className="form-input"
-                value={formData.assignedTo}
-                onChange={(e) => setFormData({ ...formData, assignedTo: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="leads-field-9" className="form-label">Last Contact</label>
-              <input id="leads-field-9"
-                type="date"
-                className="form-input"
-                value={formData.lastContact}
-                onChange={(e) => setFormData({ ...formData, lastContact: e.target.value })}
-              />
-            </div>
-          </div>
-
           <div>
             <label htmlFor="leads-field-10" className="form-label">Discovery Notes</label>
             <textarea id="leads-field-10"
               rows={2}
               className="form-input"
               value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              onChange={(e) => setField('notes', e.target.value)}
               placeholder="Client requirements, standard focus..."
             />
           </div>

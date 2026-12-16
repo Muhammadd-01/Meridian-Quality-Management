@@ -28,7 +28,7 @@ import InfoTip from '../../../components/ui/InfoTip';
 import { scoreLead, findDuplicateLeads, LEAD_SCORING_RULES } from '../../../utils/leadScoring';
 import { leadSources, leadStatuses } from '../../../data/leads';
 import { formatCurrency, formatDate, generateId, formatNumber } from '../../../utils/format';
-import DealFormModal, { emptyDealForm, dealFromForm } from '../deals/DealFormModal';
+import DealFormModal, { emptyDealForm, dealFromForm, SuggestInput, useOwnerOptions } from '../deals/DealFormModal';
 
 const emptyForm = {
   contactName: '', company: '', email: '', phone: '', source: 'Website', status: 'New',
@@ -71,6 +71,7 @@ export default function Leads() {
   const addToast = useToast();
   const { user, can } = useAuth();
   const canDelete = can('records.delete');
+  const ownerNames = useOwnerOptions();
 
   const gradeStyles = { Hot: 'badge-danger', Warm: 'badge-warning', Cold: 'badge-info' };
   const scoringHelp = `Rule-based score (0-100). ${LEAD_SCORING_RULES.map(r => `${r.factor}: ${r.points}`).join('. ')}. Hot >= 70, Warm >= 45.`;
@@ -455,7 +456,14 @@ export default function Leads() {
           )}
           <h4 className="font-semibold text-gray-800 text-xs">Lead Information</h4>
           <div className="grid grid-cols-2 gap-3">
-            {leadInput('leadOwner', 'Lead Owner')}
+            <div>
+              <label htmlFor="leads-field-leadOwner" className="form-label">Lead Owner</label>
+              <SuggestInput id="leads-field-leadOwner"
+                value={formData.leadOwner ?? ''}
+                onChange={(v) => setField('leadOwner', v)}
+                options={ownerNames}
+              />
+            </div>
             <div>
               <label htmlFor="leads-field-firstName" className="form-label">First Name</label>
               <div className="flex gap-2">

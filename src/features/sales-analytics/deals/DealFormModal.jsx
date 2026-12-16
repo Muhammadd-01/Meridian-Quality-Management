@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import useCollection from '../../../hooks/useCollection';
+import { useAuth } from '../../../lib/auth';
+import { api } from '../../../lib/api';
 
 export const DEAL_FORM_STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'];
 
@@ -27,7 +29,7 @@ export const dealFromForm = (form) => ({
  * Text box with an in-app list of existing values under it. Picking one fills the box;
  * typing a new value still works. The list is drawn above the modal so it is never cut off.
  */
-function SuggestInput({ id, value, onChange, options, ...rest }) {
+export function SuggestInput({ id, value, onChange, options, ...rest }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [pos, setPos] = useState(null);
@@ -126,10 +128,39 @@ function SuggestInput({ id, value, onChange, options, ...rest }) {
   );
 }
 
+/**
+ * Names to offer for a lead or deal owner: CRM users (for roles allowed to list them),
+ * the signed-in user, and anyone already set as an owner on a lead or deal.
+ */
+export function useOwnerOptions() {
+  const { user, can } = useAuth();
+  const [leads] = useCollection('leads');
+  const [deals] = useCollection('deals');
+  const [users, setUsers] = useState([]);
+  const canListUsers = can('users.view');
+
+  useEffect(() => {
+    if (!canListUsers) return undefined;
+    let live = true;
+    api.get('/users')
+      .then(list => { if (live && Array.isArray(list)) setUsers(list.filter(u => u.status !== 'Inactive' && u.isActive !== false)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [canListUsers]);
+
+  return [...new Set([
+    user?.fullName,
+    ...users.map(u => u.fullName),
+    ...leads.flatMap(l => [l.leadOwner, l.assignedTo]),
+    ...deals.map(d => d.owner),
+  ].map(v => (v || '').trim()).filter(Boolean))].sort();
+}
+
 /** The one deal form: used to add and edit deals, and to convert a lead into a deal. */
 export default function DealFormModal({ isOpen, onClose, onSubmit, title, submitLabel, form, setForm, intro = null }) {
   const [deals] = useCollection('deals');
   const [contacts] = useCollection('contacts');
+  const ownerNames = useOwnerOptions();
   // Existing names offered as suggestions; typing a new one still works.
   const dealNames = [...new Set(deals.map(d => d.name).filter(Boolean))].sort();
   const contactNames = [...new Set([...contacts.map(c => c.name), ...deals.map(d => d.contact)].filter(Boolean))].sort();
@@ -195,7 +226,7 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
         {intro}
         <h4 className="font-semibold text-gray-800 text-xs">Deal Information</h4>
         <div className="grid grid-cols-2 gap-3">
-          {input('owner', 'Deal Owner')}
+          {input('owner', 'Deal Owner', { options: ownerNames })}
           {input('value', 'Amount (SAR)', { type: 'number', min: '0', onValue: v => setWithRevenue('value', v) })}
           {input('name', 'Deal Name *', { required: true, options: dealNames, placeholder: 'e.g. Apex Industrial — ISO 9001 Full Rollout' })}
           {input('expectedClose', 'Closing Date', { type: 'date' })}

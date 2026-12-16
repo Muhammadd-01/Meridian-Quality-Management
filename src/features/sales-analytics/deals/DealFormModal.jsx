@@ -129,6 +129,96 @@ export function SuggestInput({ id, value, onChange, options, ...rest }) {
 }
 
 /**
+ * Pick-only dropdown that looks like the form's other selects but opens an in-app list
+ * (drawn above the modal) instead of the browser's own menu.
+ */
+export function SelectDropdown({ id, value, onChange, options, emptyLabel = '-None-' }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [pos, setPos] = useState(null);
+  const wrap = useRef(null);
+  const panel = useRef(null);
+  const label = (o) => o || emptyLabel;
+
+  const place = () => {
+    const r = wrap.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom;
+    setPos(below < 260 && r.top > below
+      ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 4 }
+      : { left: r.left, width: r.width, top: r.bottom + 4 });
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    place();
+    const onDown = (e) => {
+      if (!wrap.current?.contains(e.target) && !panel.current?.contains(e.target)) setOpen(false);
+    };
+    const onMove = () => place();
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    };
+  }, [open]);
+
+  const show = () => { setActive(Math.max(options.indexOf(value), 0)); setOpen(true); };
+  const pick = (o) => { onChange(o); setOpen(false); };
+
+  const onKeyDown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (!open) show(); else setActive(i => Math.min(i + 1, options.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (!open) show(); else setActive(i => Math.max(i - 1, 0)); }
+    else if ((e.key === 'Enter' || e.key === ' ') && open) { e.preventDefault(); pick(options[active]); }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+  };
+
+  return (
+    <div ref={wrap} className="relative">
+      <button id={id}
+        type="button"
+        className="form-select text-left truncate"
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={onKeyDown}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+      >
+        {label(value)}
+      </button>
+
+      {open && pos && createPortal(
+        <div
+          ref={panel}
+          className="fixed z-[90] rounded-xl border border-gray-200 bg-white shadow-modal overflow-hidden"
+          style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom }}
+        >
+          <ul id={`${id}-list`} role="listbox" className="max-h-60 overflow-y-auto py-1">
+            {options.map((o, i) => (
+              <li key={o || '__none'} role="option" aria-selected={o === value}>
+                <button
+                  type="button"
+                  onMouseEnter={() => setActive(i)}
+                  onClick={() => pick(o)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-sm transition-colors ${i === active ? 'bg-primary-50' : ''}`}
+                >
+                  <span className={`flex-1 truncate ${o ? 'text-gray-800' : 'text-gray-500'}`}>{label(o)}</span>
+                  {o === value && <Check size={13} className="text-brand" aria-hidden="true" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
  * Names to offer for a lead or deal owner: CRM users (for roles allowed to list them),
  * the signed-in user, and anyone already set as an owner on a lead or deal.
  */
@@ -196,6 +286,17 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
     </div>
   );
 
+  const dropdown = (key, label, options) => (
+    <div>
+      <label htmlFor={`deals-field-${key}`} className="form-label">{label}</label>
+      <SelectDropdown id={`deals-field-${key}`}
+        value={form[key] ?? ''}
+        onChange={(v) => setForm({ ...form, [key]: v })}
+        options={options}
+      />
+    </div>
+  );
+
   const select = (key, label, options) => (
     <div>
       <label htmlFor={`deals-field-${key}`} className="form-label">{label}</label>
@@ -231,8 +332,8 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
           {input('name', 'Deal Name *', { required: true, options: dealNames, placeholder: 'e.g. Apex Industrial — ISO 9001 Full Rollout' })}
           {input('expectedClose', 'Closing Date', { type: 'date' })}
           {input('company', 'Account Name *', { required: true })}
-          {select('stage', 'Stage', DEAL_FORM_STAGES)}
-          {select('type', 'Type', DEAL_TYPES)}
+          {dropdown('stage', 'Stage', DEAL_FORM_STAGES)}
+          {dropdown('type', 'Type', DEAL_TYPES)}
           {input('probability', 'Probability (%)', { type: 'number', min: '0', max: '100', onValue: v => setWithRevenue('probability', v) })}
           {input('nextStep', 'Next Step')}
           {input('expectedRevenue', 'Expected Revenue (SAR)', { type: 'number', min: '0', placeholder: calcRevenue(form.value, form.probability) })}

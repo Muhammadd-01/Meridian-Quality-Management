@@ -14,7 +14,6 @@ import StatusBadge from '../../../components/ui/StatusBadge';
 import ProgressBar from '../../../components/ui/ProgressBar';
 import Modal from '../../../components/ui/Modal';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
-import Pagination from '../../../components/ui/Pagination';
 import { useToast } from '../../../components/ui/Toast';
 import { useAuth } from '../../../lib/auth';
 import WhatsAppSendButton from '../../../components/whatsapp/WhatsAppSendButton';
@@ -24,9 +23,22 @@ import useCollection from '../../../hooks/useCollection';
 import DataTransferActions from '../../../components/data-transfer/DataTransferActions';
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
-import usePagination from '../../../hooks/usePagination';
 import { formatCurrency, formatDate, generateId } from '../../../utils/format';
 import DealFormModal, { DEAL_FORM_STAGES as stages, emptyDealForm as emptyForm, dealFromForm } from './DealFormModal';
+
+// Board columns from the reference. Saved stages are unchanged; each maps to one column.
+const BOARD_COLUMNS = [
+  { key: 'inProcess', label: 'In Process', probability: 90, tone: 'border-info bg-info/10', badge: 'badge-info' },
+  { key: 'awarded', label: 'Awarded', probability: 100, tone: 'border-success bg-success/10', badge: 'badge-success' },
+  { key: 'lost', label: 'Closed Lost', probability: 0, tone: 'border-danger bg-danger/10', badge: 'badge-danger' },
+  { key: 'lostCompetition', label: 'Closed Lost to Competition', probability: 0, tone: 'border-danger bg-danger/10', badge: 'badge-danger' },
+];
+
+const boardColumnOf = (d) => {
+  if (d.stage === 'Closed Won') return 'awarded';
+  if (d.stage === 'Closed Lost') return d.lostReason === 'Chose a competitor' ? 'lostCompetition' : 'lost';
+  return 'inProcess';
+};
 
 export default function Deals() {
   const [deals, setDeals] = useCollection('deals');
@@ -61,9 +73,6 @@ export default function Deals() {
     if (stageFilter === 'All') return searchFiltered;
     return searchFiltered.filter(d => d.stage === stageFilter);
   }, [searchFiltered, stageFilter]);
-
-  // Pagination
-  const pagination = usePagination(filteredDeals, 8);
 
   // Form State
   const [formData, setFormData] = useState(emptyForm);
@@ -229,125 +238,114 @@ export default function Deals() {
         </div>
       </div>
 
-      {/* Deals Table */}
-      <div className="card mb-6 overflow-hidden">
-        <div className="table-container">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Deal & Account</th>
-                <th>Contract Value</th>
-                <th>Stage</th>
-                <th>Probability</th>
-                <th>Close Date</th>
-                <th>Owner</th>
-                <th className="w-28">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagination.paginatedData.map(d => (
-                <tr key={d.id}>
-                  <td className="max-w-xs">
-                    <p className="font-semibold text-xs text-gray-900 truncate">{d.name}</p>
-                    <p className="text-2xs text-gray-500">{[d.company, d.contact].filter(Boolean).join(' • ')}</p>
-                  </td>
-                  <td>
-                    <span className="text-xs font-bold text-brand">
-                      {formatCurrency(d.value)}
-                    </span>
-                  </td>
-                  <td>
-                    <StatusBadge status={d.stage} />
-                    {d.stage === 'Closed Lost' && d.lostReason && (
-                      <p className="text-2xs text-gray-500 mt-0.5" title={d.lostNote || undefined}>{d.lostReason}</p>
-                    )}
-                  </td>
-                  <td className="w-28">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-gray-700 w-8">{d.probability}%</span>
-                      <ProgressBar value={d.probability} size="sm" showLabel={false} color={d.probability > 75 ? 'bg-success' : 'bg-primary'} />
-                    </div>
-                  </td>
-                  <td><span className="text-xs text-gray-600 font-medium">{d.expectedClose ? formatDate(d.expectedClose) : '—'}</span></td>
-                  <td><span className="text-xs text-gray-700">{d.owner}</span></td>
-                  <td>
-                    <div className="flex items-center gap-1">
-                      {d.stage !== 'Closed Won' && d.stage !== 'Closed Lost' && (
+      {/* Deals Board: one column per stage, like the reference */}
+      <div className="overflow-x-auto pb-2 mb-6">
+        <div className="flex gap-4 min-w-max">
+          {BOARD_COLUMNS.map(col => {
+            const colDeals = filteredDeals.filter(d => boardColumnOf(d) === col.key);
+            const colTotal = colDeals.reduce((sum, d) => sum + (Number(d.value) || 0), 0);
+            return (
+              <section key={col.key} className="w-72 shrink-0 flex flex-col" aria-label={`${col.label} deals`}>
+                <div className={`rounded-xl border-t-4 ${col.tone} px-3 py-2.5 mb-3`}>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-semibold text-gray-800">{col.label}</span>
+                    <span className={`${col.badge} text-2xs`}>{colDeals.length}</span>
+                    <span className="text-gray-400">•</span>
+                    <span className="text-gray-600">{col.probability}%</span>
+                  </div>
+                  <p className="text-sm font-bold text-gray-900 mt-0.5">{formatCurrency(colTotal)}</p>
+                </div>
+
+                <div className="flex-1 space-y-3 max-h-[36rem] overflow-y-auto pr-1">
+                  {colDeals.length === 0 ? (
+                    <div className="card p-6 text-center text-xs text-gray-500">No deals found.</div>
+                  ) : colDeals.map(d => {
+                    const closed = d.stage === 'Closed Won' || d.stage === 'Closed Lost';
+                    const overdue = !closed && d.expectedClose && d.expectedClose < new Date().toISOString().slice(0, 10);
+                    return (
+                      <article key={d.id} className="card p-3 text-xs space-y-0.5">
                         <button
-                          onClick={() => handleAdvanceStage(d)}
-                          className="p-1 text-brand hover:bg-primary-100 rounded"
-                          title="Advance Stage"
-                          aria-label={`Advance ${d.name} to the next stage`}
+                          type="button"
+                          onClick={() => setViewDeal(d)}
+                          className="font-semibold text-gray-900 text-left hover:text-brand"
                         >
-                          <ChevronRight size={15} />
+                          {d.name}
                         </button>
-                      )}
-                      {d.stage !== 'Closed Won' && d.stage !== 'Closed Lost' && (
-                        <>
+                        {d.owner && <p className="text-gray-700">{d.owner}</p>}
+                        {d.company && <p className="text-gray-700">{d.company}</p>}
+                        {d.contact && <p className="text-gray-700">{d.contact}</p>}
+                        <p className="font-bold text-brand">{formatCurrency(d.value)}</p>
+                        {d.expectedClose && (
+                          <p className={overdue ? 'text-danger-600 font-medium' : 'text-gray-500'}>{formatDate(d.expectedClose)}</p>
+                        )}
+
+                        <div className="flex items-center gap-1 pt-2 mt-1.5 border-t border-gray-100">
+                          {!closed && (
+                            <>
+                              <button
+                                onClick={() => handleAdvanceStage(d)}
+                                className="p-1 text-brand hover:bg-primary-100 rounded"
+                                title="Advance Stage"
+                                aria-label={`Advance ${d.name} to the next stage`}
+                              >
+                                <ChevronRight size={15} />
+                              </button>
+                              <button
+                                onClick={() => setOutcomeDeal({ deal: d, outcome: 'won' })}
+                                className="p-1 text-success hover:bg-success/10 rounded"
+                                title="Mark Won"
+                                aria-label={`Mark ${d.name} as won`}
+                              >
+                                <CheckCircle2 size={14} />
+                              </button>
+                              <button
+                                onClick={() => { setLostReason(LOST_REASONS[0]); setLostNote(''); setOutcomeDeal({ deal: d, outcome: 'lost' }); }}
+                                className="p-1 text-gray-400 hover:text-danger hover:bg-danger/10 rounded"
+                                title="Mark Lost"
+                                aria-label={`Mark ${d.name} as lost`}
+                              >
+                                <XCircle size={14} />
+                              </button>
+                            </>
+                          )}
+                          <WhatsAppSendButton title={`Deal: ${d.name}`} phone={contactPhone(d)} message={() => dealMessage(d)} />
+                          <EmailSendButton title={`Deal: ${d.name}`} to={contactOf(d)?.email} name={d.contact} subject={d.name} details={() => dealMessage(d)} />
                           <button
-                            onClick={() => setOutcomeDeal({ deal: d, outcome: 'won' })}
-                            className="p-1 text-success hover:bg-success/10 rounded"
-                            title="Mark Won"
-                            aria-label={`Mark ${d.name} as won`}
+                            onClick={() => setViewDeal(d)}
+                            className="p-1 text-gray-400 hover:text-brand rounded"
+                            title="View Details"
+                            aria-label={`View ${d.name}`}
                           >
-                            <CheckCircle2 size={14} />
+                            <Eye size={14} />
                           </button>
                           <button
-                            onClick={() => { setLostReason(LOST_REASONS[0]); setLostNote(''); setOutcomeDeal({ deal: d, outcome: 'lost' }); }}
-                            className="p-1 text-gray-400 hover:text-danger hover:bg-danger/10 rounded"
-                            title="Mark Lost"
-                            aria-label={`Mark ${d.name} as lost`}
+                            onClick={() => handleOpenEdit(d)}
+                            className="p-1 text-gray-400 hover:text-info rounded"
+                            title="Edit Deal"
+                            aria-label={`Edit ${d.name}`}
                           >
-                            <XCircle size={14} />
+                            <Pencil size={14} />
                           </button>
-                        </>
-                      )}
-                      <WhatsAppSendButton title={`Deal: ${d.name}`} phone={contactPhone(d)} message={() => dealMessage(d)} />
-                      <EmailSendButton title={`Deal: ${d.name}`} to={contactOf(d)?.email} name={d.contact} subject={d.name} details={() => dealMessage(d)} />
-                      <button
-                        onClick={() => setViewDeal(d)}
-                        className="p-1 text-gray-400 hover:text-brand rounded"
-                        title="View Details"
-                        aria-label={`View ${d.name}`}
-                      >
-                        <Eye size={14} />
-                      </button>
-                      <button
-                        onClick={() => handleOpenEdit(d)}
-                        className="p-1 text-gray-400 hover:text-info rounded"
-                        title="Edit Deal"
-                        aria-label={`Edit ${d.name}`}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      {canDelete && (
-                        <button
-                          onClick={() => setDeleteConfirm(d)}
-                          className="p-1 text-gray-400 hover:text-danger rounded"
-                          title="Delete Deal"
-                          aria-label={`Delete ${d.name}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                          {canDelete && (
+                            <button
+                              onClick={() => setDeleteConfirm(d)}
+                              className="p-1 text-gray-400 hover:text-danger rounded"
+                              title="Delete Deal"
+                              aria-label={`Delete ${d.name}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </div>
-
-      {/* Pagination */}
-      <Pagination
-        currentPage={pagination.currentPage}
-        totalPages={pagination.totalPages}
-        onPageChange={pagination.goToPage}
-        totalItems={pagination.totalItems}
-        startIndex={pagination.startIndex}
-        endIndex={pagination.endIndex}
-      />
 
       {/* Add / Edit Modal */}
       <DealFormModal

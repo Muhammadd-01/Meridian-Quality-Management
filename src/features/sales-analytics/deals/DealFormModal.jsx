@@ -222,10 +222,9 @@ export function SelectDropdown({ id, value, onChange, options, emptyLabel = '-No
  * Names to offer for a lead or deal owner: CRM users (for roles allowed to list them),
  * the signed-in user, and anyone already set as an owner on a lead or deal.
  */
-export function useOwnerOptions() {
+/** Names of the CRM's active users (just the signed-in user for roles that cannot list users). */
+export function useUserNames() {
   const { user, can } = useAuth();
-  const [leads] = useCollection('leads');
-  const [deals] = useCollection('deals');
   const [users, setUsers] = useState([]);
   const canListUsers = can('users.view');
 
@@ -238,9 +237,17 @@ export function useOwnerOptions() {
     return () => { live = false; };
   }, [canListUsers]);
 
+  return [...new Set([user?.fullName, ...users.map(u => u.fullName)]
+    .map(v => (v || '').trim()).filter(Boolean))].sort();
+}
+
+export function useOwnerOptions() {
+  const userNames = useUserNames();
+  const [leads] = useCollection('leads');
+  const [deals] = useCollection('deals');
+
   return [...new Set([
-    user?.fullName,
-    ...users.map(u => u.fullName),
+    ...userNames,
     ...leads.flatMap(l => [l.leadOwner, l.assignedTo]),
     ...deals.map(d => d.owner),
   ].map(v => (v || '').trim()).filter(Boolean))].sort();

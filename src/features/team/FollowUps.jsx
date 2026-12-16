@@ -11,6 +11,7 @@ import { useToast } from '../../components/ui/Toast';
 import useCollection from '../../hooks/useCollection';
 import useQuickAction from '../../hooks/useQuickAction';
 import { generateId } from '../../utils/format';
+import { useUserNames } from '../sales-analytics/deals/DealFormModal';
 import { MemberAvatar, ProgressRing, MiniStat, usePopover, useTeamMembers } from './teamUi';
 
 const CHANNELS = {
@@ -51,7 +52,10 @@ const emptyForm = (owner) => ({
 
 export default function FollowUps() {
   const addToast = useToast();
-  const { members, me } = useTeamMembers();
+  const { me } = useTeamMembers();
+  // Follow-ups are shared with their owner, so owners are the CRM's own users.
+  const userNames = useUserNames();
+  const members = [...new Set([me, ...userNames].filter(Boolean))].map(name => ({ name }));
   const [items, setItems] = useCollection('followUps');
   const [owner, setOwner] = useState('all');
   const [query, setQuery] = useState('');

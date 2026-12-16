@@ -22,6 +22,8 @@ import useCollection from '../../../hooks/useCollection';
 import { formatDate, generateId } from '../../../utils/format';
 import { ENTITIES } from '../../../data/entities';
 import TaskDetailModal from './TaskDetailModal';
+import { SuggestInput, useUserNames } from '../../sales-analytics/deals/DealFormModal';
+import { useAuth } from '../../../lib/auth';
 
 // Flat-file exports add subtask/comment summaries; full detail is kept on the record.
 const taskExportFields = [
@@ -43,6 +45,8 @@ export default function Tasks() {
   const [bulkStatus, setBulkStatus] = useState('Completed');
   const [bulkConfirm, setBulkConfirm] = useState(null); // 'status' | 'delete'
   const [projects] = useCollection('projects');
+  const { user } = useAuth();
+  const userNames = useUserNames();
   const addToast = useToast();
 
   const todayKey = new Date().toISOString().slice(0, 10);
@@ -76,7 +80,7 @@ export default function Tasks() {
     title: '',
     description: '',
     project: projectOptions[0] || 'ISO 9001 Implementation',
-    assignedTo: 'Ali Khan',
+    assignedTo: user?.fullName || '',
     priority: 'High',
     status: 'In Progress',
     startDate: '2026-10-15',
@@ -92,7 +96,7 @@ export default function Tasks() {
       title: '',
       description: '',
       project: projectOptions[0] || 'ISO 9001 Implementation',
-      assignedTo: 'Ali Khan',
+      assignedTo: user?.fullName || '',
       priority: 'High',
       status: 'In Progress',
       startDate: new Date().toISOString().split('T')[0],
@@ -537,13 +541,12 @@ export default function Tasks() {
             </div>
             <div>
               <label htmlFor="tasks-field-4" className="form-label">Assignee *</label>
-              <input id="tasks-field-4"
-                type="text"
+              <SuggestInput id="tasks-field-4"
                 required
-                className="form-input"
                 value={formData.assignedTo}
-                onChange={(e) => setFormData({ ...formData, assignedTo: e.target.value })}
-                placeholder="e.g. Ali Khan"
+                onChange={(v) => setFormData({ ...formData, assignedTo: v })}
+                options={userNames}
+                placeholder="Choose a user"
               />
             </div>
           </div>

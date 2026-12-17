@@ -11,6 +11,7 @@ import { useSettings } from '../../../lib/settings';
 import { CALL_DISPOSITIONS } from '../../../data/operationsData';
 import { generateId } from '../../../utils/format';
 import { MemberAvatar, Pill, MiniStat, Segmented } from '../../team/teamUi';
+import CallLog from './CallLog';
 
 const KEYS = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
 const COUNTRIES = [['+92', '🇵🇰'], ['+971', '🇦🇪'], ['+966', '🇸🇦'], ['+44', '🇬🇧'], ['+1', '🇺🇸']];
@@ -23,7 +24,8 @@ const DIR = {
 };
 const DISPO_TONE = { Interested: 'success', 'Meeting booked': 'primary', 'Follow-up needed': 'warning', 'Not interested': 'neutral', 'No answer': 'danger', 'Wrong number': 'neutral' };
 
-export default function CallCenter() {
+/** The softphone dialer (simulated calls). Hidden: see SHOW_DIALER below. */
+function DialerCallCenter() {
   const addToast = useToast();
   const [{ profile }] = useSettings();
   const [log, setLog] = useCollection('callLog');
@@ -343,4 +345,14 @@ export default function CallCenter() {
       <p className="text-xs text-gray-500 mt-4">Demo mode: calls are simulated in the browser. Connect a telephony provider (e.g. Twilio) to place real calls.</p>
     </div>
   );
+}
+
+/**
+ * The dialer is hidden: users schedule calls and log calls instead (CallLog).
+ * Set to true to bring the simulated softphone back.
+ */
+const SHOW_DIALER = false;
+
+export default function CallCenter() {
+  return SHOW_DIALER ? <DialerCallCenter /> : <CallLog />;
 }

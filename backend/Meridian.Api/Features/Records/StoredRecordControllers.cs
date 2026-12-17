@@ -115,3 +115,10 @@ public sealed class CapturedLeadsController(SupabaseRestClient db) : StoredRecor
     protected override string Table => "captured_leads";
     protected override string IdPrefix => "cl";
 }
+
+[Route("api/reminders")]
+public sealed class RemindersController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "reminders";
+    protected override string IdPrefix => "rem";
+}

@@ -4,6 +4,7 @@ import {
 } from 'date-fns';
 import {
   BellRing, Plus, Check, AlarmClock, Trash2, Repeat, Volume2, VolumeX, MonitorSmartphone, Sparkles, BellOff, CalendarClock, CircleCheckBig,
+  ListChecks, X,
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import { useToast } from '../../components/ui/Toast';
@@ -43,6 +44,9 @@ export default function Reminders() {
   const [repeat, setRepeat] = useState('none');
   const [assignee, setAssignee] = useState(me);
   const [note, setNote] = useState('');
+  const [checklist, setChecklist] = useState([]);
+  const [checkItem, setCheckItem] = useState('');
+  const [showChecklist, setShowChecklist] = useState(false);
   const [menu, setMenu, menuRef] = usePopover();
   const [showDone, setShowDone] = useState(false);
   const inputRef = useRef(null);
@@ -65,10 +69,14 @@ export default function Reminders() {
     const r = {
       id: `rem-${generateId()}`, title: title.trim(), remindAt: new Date(when).toISOString(), repeat, note: note.trim(), assignee,
       done: false, notified: false, createdAt: new Date().toISOString(),
+      checklist: [...checklist, ...(checkItem.trim() ? [checkItem.trim()] : [])].map(text => ({ id: generateId(), text, done: false })),
     };
     setReminders(prev => [...prev, r]);
     setTitle('');
     setNote('');
+    setChecklist([]);
+    setCheckItem('');
+    setShowChecklist(false);
     addToast(`Reminder set for ${whenLabel(r.remindAt, new Date())}${assignee !== me ? ` for ${assignee}` : ''}.`, 'success');
   };
 
@@ -77,6 +85,18 @@ export default function Reminders() {
     setMenu(null);
     if (msg) addToast(msg, 'success');
   };
+
+  const addCheckItem = () => {
+    const text = checkItem.trim();
+    if (!text) return;
+    setChecklist(list => [...list, text]);
+    setCheckItem('');
+  };
+
+  const toggleItem = (r, itemId) => update(r, x => ({
+    ...x,
+    checklist: (x.checklist || []).map(i => (i.id === itemId ? { ...i, done: !i.done } : i)),
+  }));
 
   const remove = (r) => {
     setReminders(prev => prev.filter(x => x.id !== r.id));
@@ -120,6 +140,23 @@ export default function Reminders() {
                 <div className="min-w-0 flex-1">
                   <p className={`text-[14px] font-semibold ${r.done ? 'text-gray-500 line-through' : 'text-gray-900'}`}>{r.title}</p>
                   {r.note && <p className="text-xs text-gray-500 mt-0.5">{r.note}</p>}
+                  {Array.isArray(r.checklist) && r.checklist.length > 0 && (
+                    <div className="mt-2.5">
+                      <p className="text-[11px] font-bold text-gray-500 flex items-center gap-1 mb-1.5">
+                        <ListChecks size={12} /> Checklist · {r.checklist.filter(i => i.done).length}/{r.checklist.length}
+                      </p>
+                      <ul className="space-y-1">
+                        {r.checklist.map(i => (
+                          <li key={i.id}>
+                            <label className={`inline-flex items-center gap-2 text-[13px] ${r.done ? '' : 'cursor-pointer'}`}>
+                              <input type="checkbox" className="w-4 h-4 accent-[#145D68]" checked={!!i.done} disabled={r.done} onChange={() => toggleItem(r, i.id)} />
+                              <span className={i.done ? 'text-gray-400 line-through' : 'text-gray-800'}>{i.text}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 mt-2">
                     <span className={`inline-flex items-center gap-1 text-xs font-semibold ${overdue ? 'text-accent-700' : 'text-gray-600'}`}>
                       {overdue ? <BellRing size={12} className="animate-ring" /> : <AlarmClock size={12} />} {r.done ? `Done ${r.completedAt ? format(new Date(r.completedAt), 'd MMM, h:mm a') : ''}` : whenLabel(r.remindAt, now)}
@@ -184,7 +221,37 @@ export default function Reminders() {
             {members.map(m => <option key={m.name} value={m.name}>{m.name === me ? 'For me' : `For ${m.name}`}</option>)}
           </select>
           <input value={note} onChange={e => setNote(e.target.value)} placeholder="Add a note (optional)" className="flex-1 min-w-[160px] rounded-full bg-white/10 placeholder:text-white/50 text-xs px-3 py-1.5 outline-none focus:bg-white/20" aria-label="Note" />
+          <button type="button" onClick={() => setShowChecklist(v => !v)} aria-expanded={showChecklist} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${showChecklist ? 'bg-primrose text-primary-ink' : 'bg-white/10 hover:bg-white/20'}`}>
+            <ListChecks size={13} /> Checklist{checklist.length ? ` (${checklist.length})` : ''}
+          </button>
         </div>
+        {showChecklist && (
+          <div className="relative mt-3 rounded-2xl bg-white/10 p-3">
+            {checklist.length > 0 && (
+              <ul className="space-y-1.5 mb-2.5">
+                {checklist.map((text, idx) => (
+                  <li key={`${text}-${idx}`} className="flex items-center gap-2 text-sm">
+                    <span className="w-4 h-4 rounded border border-white/50 shrink-0" aria-hidden="true" />
+                    <span className="flex-1 min-w-0 truncate">{text}</span>
+                    <button type="button" onClick={() => setChecklist(list => list.filter((_, n) => n !== idx))} className="p-1 rounded-md hover:bg-white/20" aria-label={`Remove ${text}`}><X size={13} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex gap-2">
+              <input
+                value={checkItem}
+                onChange={e => setCheckItem(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCheckItem(); } }}
+                placeholder="Add a checklist item and press Enter"
+                className="flex-1 min-w-0 rounded-full bg-white/95 px-3 py-1.5 text-xs outline-none focus:ring-4 focus:ring-primrose/40"
+                style={{ color: '#102C32' }}
+                aria-label="Checklist item"
+              />
+              <button type="button" onClick={addCheckItem} disabled={!checkItem.trim()} className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-semibold disabled:opacity-40"><Plus size={13} className="inline -mt-0.5" /> Add item</button>
+            </div>
+          </div>
+        )}
       </form>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-6">

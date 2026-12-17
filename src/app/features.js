@@ -39,6 +39,7 @@ export const VISIBLE_PAGES = [
   '/team/attendance',
   '/team/daily-tasks',
   '/team/follow-ups',
+  '/team/reminders',
   '/users',
   '/settings',
 ];

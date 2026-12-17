@@ -1,10 +1,18 @@
-import { useMemo, useCallback } from 'react';
+import { useMemo, useCallback, useEffect, useState } from 'react';
 import { differenceInCalendarDays, parseISO, isValid } from 'date-fns';
 import useLocalStorage from './useLocalStorage';
 import useCollection from './useCollection';
 import { AUDIT_LOG_KEY, NOTIFICATION_STATE_KEY, ACTION_LABELS } from '../lib/auditLog';
 import { useSettings } from '../lib/settings';
 import { isPathVisible, visibleTarget } from '../app/features';
+import { useAuth } from '../lib/auth';
+import { ENTITIES } from '../data/entities';
+import { loadRemoteCollection } from '../lib/remoteCollections';
+import { callReminderAt } from '../lib/calls';
+
+/** How often time-based alerts are re-checked and assigned work is re-fetched. */
+const REFRESH_MS = 60_000;
+const sameName = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 const toDate = (s) => {
   if (!s) return null;
@@ -15,7 +23,11 @@ const toDate = (s) => {
 /**
  * Notifications are derived, never invented:
  *  - record changes come from the audit log (real edits made in this browser);
- *  - deadline alerts come from task due dates and quotation expiry dates.
+ *  - deadline alerts come from task due dates and quotation expiry dates;
+ *  - assignment alerts come from tasks, daily tasks and follow-ups that
+ *    someone else assigned to the signed-in user;
+ *  - reminder alerts come from the user's due reminders and scheduled-call
+ *    reminders.
  */
 export default function useNotifications() {
   const [log] = useLocalStorage(AUDIT_LOG_KEY, []);
@@ -23,12 +35,71 @@ export default function useNotifications() {
   const [tasks] = useCollection('tasks');
   const [quotations] = useCollection('quotations');
   const [reminders] = useCollection('reminders');
+  const [dailyTasks] = useCollection('dailyTasks');
+  const [followUps] = useCollection('followUps');
+  const [callLog] = useCollection('callLog');
   const [settings] = useSettings();
+  const { user } = useAuth();
+  const myId = user?.id;
   const prefs = settings.notifications;
+  const [now, setNow] = useState(() => new Date());
+
+  // Keep alerts current while the app stays open: re-check due times and pull
+  // in work that teammates assigned since the last load.
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNow(new Date());
+      ['tasks', 'dailyTasks', 'followUps', 'reminders', 'callLog'].forEach(k => {
+        if (ENTITIES[k]?.remote) loadRemoteCollection(ENTITIES[k]);
+      });
+    }, REFRESH_MS);
+    return () => clearInterval(t);
+  }, []);
 
   const items = useMemo(() => {
-    const today = new Date();
+    const today = now;
     const list = [];
+    const me = settings.profile.name;
+
+    // Work someone else assigned to me (new id per assignee, so a re-assignment notifies again).
+    const assigned = (records, nameField, path, label, titleOf, detailOf, visiblePath = path) => {
+      if (!isPathVisible(visiblePath)) return;
+      records.forEach(r => {
+        if (!sameName(r[nameField], me) || !r.createdBy || r.createdBy === myId) return;
+        const title = titleOf(r);
+        list.push({
+          id: `assigned:${path}:${r.id}:${String(r[nameField]).trim().toLowerCase()}`,
+          kind: 'info',
+          title: `${label} assigned to you: ${title}`,
+          detail: detailOf(r),
+          at: r.createdAt || r.updatedAt || today.toISOString(),
+          to: `${path}?q=${encodeURIComponent(title)}`,
+        });
+      });
+    };
+    assigned(tasks.filter(t => t.status !== 'Completed'), 'assignedTo', '/projects/tasks', 'Task', t => t.title,
+      t => [t.project, t.dueDate ? `Due ${t.dueDate}` : ''].filter(Boolean).join(' · '));
+    assigned(dailyTasks.filter(t => t.status !== 'Done'), 'assignee', '/team/daily-tasks', 'Daily task', t => t.title,
+      t => [t.department, t.date, t.dueTime ? `by ${t.dueTime}` : ''].filter(Boolean).join(' · '));
+    assigned(followUps.filter(f => f.status !== 'Done'), 'owner', '/team/follow-ups', 'Follow-up', f => f.title,
+      f => [f.contact, f.company, f.due ? `Due ${String(f.due).slice(0, 10)}` : ''].filter(Boolean).join(' · '));
+
+    // Reminders for scheduled calls (Call Center).
+    if (isPathVisible('/crm/call-center')) {
+      callLog.forEach(c => {
+        const remindAt = callReminderAt(c);
+        if (!remindAt || remindAt > today || (c.owner && !sameName(c.owner, me))) return;
+        const start = new Date(c.startAt);
+        list.push({
+          id: `call-reminder:${c.id}:${c.startAt}:${c.reminder}`,
+          kind: 'warning',
+          title: `Call reminder: ${c.subject || 'Scheduled call'}`,
+          detail: `${start <= today ? 'Was due' : 'Starts'} ${start.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${c.callFor ? ` · ${c.callFor}` : ''}`,
+          at: remindAt.toISOString(),
+          to: `/crm/call-center`,
+        });
+      });
+    }
 
     // Alerts for hidden features (tasks, quotations, reminders) are not raised.
     if (prefs.deadlines && isPathVisible('/projects/tasks')) {
@@ -57,8 +128,10 @@ export default function useNotifications() {
 
     if (prefs.deadlines && isPathVisible('/team/reminders')) {
       reminders.forEach(r => {
-        if (r.done || r.assignee !== settings.profile.name || new Date(r.remindAt) > today) return;
-        list.push({ id: `reminder:${r.id}:${r.remindAt}`, kind: 'warning', title: `Reminder: ${r.title}`, detail: r.note || 'Due now', at: r.remindAt, to: '/team/reminders' });
+        if (r.done || !sameName(r.assignee, me) || new Date(r.remindAt) > today) return;
+        const items = Array.isArray(r.checklist) ? r.checklist : [];
+        const checklist = items.length ? `Checklist ${items.filter(i => i.done).length}/${items.length}` : '';
+        list.push({ id: `reminder:${r.id}:${r.remindAt}`, kind: 'warning', title: `Reminder: ${r.title}`, detail: [r.note, checklist].filter(Boolean).join(' · ') || 'Due now', at: r.remindAt, to: '/team/reminders' });
       });
     }
 
@@ -78,7 +151,7 @@ export default function useNotifications() {
     }
 
     return list.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  }, [log, tasks, quotations, reminders, settings.profile.name, prefs.deadlines, prefs.quotationExpiry, prefs.recordChanges]);
+  }, [log, tasks, quotations, reminders, dailyTasks, followUps, callLog, myId, now, settings.profile.name, prefs.deadlines, prefs.quotationExpiry, prefs.recordChanges]);
 
   const readIds = useMemo(() => new Set(state?.readIds || []), [state]);
   const withRead = useMemo(() => items.map(i => ({ ...i, read: readIds.has(i.id) })), [items, readIds]);

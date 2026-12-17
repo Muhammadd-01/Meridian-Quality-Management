@@ -8,7 +8,7 @@
  * Persistence note: collections with a `remote` resource (Companies/Accounts,
  * Contacts, Leads, Deals, Tasks, Follow-ups, Segments, Activities, Calls &
  * Emails, Bulk Email, Call Center log, Quotations, Purchase Orders, Projects, Team, Timesheets,
- * Check-in & Check-out, Daily Tasks, Social Lead Capture) are stored in Supabase through the ASP.NET Core API
+ * Check-in & Check-out, Daily Tasks, Social Lead Capture, Reminders) are stored in Supabase through the ASP.NET Core API
  * and only cached in this browser. Every other collection lives in this
  * browser's localStorage and is seeded with demo records on first use.
  */
@@ -516,6 +516,7 @@ export const ENTITIES = {
   reminders: {
     type: 'reminders',
     key: 'meridian-reminders',
+    remote: 'reminders', // stored in Supabase via the API (/api/reminders)
     seed: demo(initialReminders),
     demoSeed: initialReminders,
     label: 'Reminders',
@@ -630,9 +631,9 @@ export const ENTITIES = {
     singular: 'Call',
     module: 'CRM',
     path: '/crm/call-center',
-    title: r => r.name || r.number,
-    subtitle: r => [r.direction, r.number].filter(Boolean).join(' · '),
-    searchFields: ['name', 'number', 'notes'],
+    title: r => r.subject || r.name || r.number,
+    subtitle: r => [r.callType || r.direction, r.callFor || r.number].filter(Boolean).join(' · '),
+    searchFields: ['subject', 'callFor', 'relatedTo', 'name', 'number', 'notes'],
     importable: false,
     fields: [
       { key: 'name', label: 'Name' },

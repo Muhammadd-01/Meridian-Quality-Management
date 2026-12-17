@@ -19,7 +19,9 @@ export function completeReminder(r) {
     let next = new Date(r.remindAt);
     const step = r.repeat === 'daily' ? 1 : 7;
     do { next = addDays(next, step); } while (next <= new Date());
-    return { ...r, remindAt: next.toISOString(), notified: false };
+    // A repeating reminder starts its next round with the checklist unticked.
+    const checklist = Array.isArray(r.checklist) ? r.checklist.map(i => ({ ...i, done: false })) : r.checklist;
+    return { ...r, remindAt: next.toISOString(), notified: false, ...(checklist ? { checklist } : {}) };
   }
   return { ...r, done: true, notified: true, completedAt: new Date().toISOString() };
 }

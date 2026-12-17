@@ -122,3 +122,10 @@ public sealed class RemindersController(SupabaseRestClient db) : StoredRecordsCo
     protected override string Table => "reminders";
     protected override string IdPrefix => "rem";
 }
+
+[Route("api/work-schedules")]
+public sealed class WorkSchedulesController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "work_schedules";
+    protected override string IdPrefix => "ws";
+}

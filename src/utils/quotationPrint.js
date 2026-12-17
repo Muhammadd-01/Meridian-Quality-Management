@@ -6,9 +6,15 @@
 const esc = (v) => String(v ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+import { itemAmounts, normalizeQuote, quoteTotals } from '../lib/quotes';
+
 const money = (n) => `SAR ${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 
 export function quotationAmounts(q) {
+  if (Array.isArray(q.items)) {
+    const t = quoteTotals(q.items, q.adjustment);
+    return { subtotal: t.subTotal, discount: t.discount, taxable: t.subTotal - t.discount, tax: t.tax, adjustment: t.adjustment, total: t.grandTotal };
+  }
   const subtotal = Number(q.subtotal) || 0;
   const discount = (subtotal * (Number(q.discountPercent) || 0)) / 100;
   const taxable = subtotal - discount;
@@ -20,6 +26,14 @@ export function printQuotation(q) {
   const win = window.open('', '_blank');
   if (!win) return false;
   const a = quotationAmounts(q);
+  const n = normalizeQuote(q);
+  const items = Array.isArray(q.items);
+  const rows = items
+    ? q.items.map(i => { const x = itemAmounts(i); return `<tr><td>${esc(i.productName)}${i.description ? `<br/><span class="muted">${esc(i.description)}</span>` : ''}</td><td class="r">${esc(i.quantity)}</td><td class="r">${money(i.listPrice)}</td><td class="r">${money(x.discount)}</td><td class="r">${money(x.tax)}</td><td class="r">${money(x.total)}</td></tr>`; }).join('')
+    : (q.lineItems || []).map(i => `<tr><td>${esc(i.description)}</td><td class="r">${esc(i.quantity)}</td><td class="r">${money(i.unitPrice)}</td><td class="r">${money(i.total)}</td></tr>`).join('');
+  const head = items
+    ? '<th>Product</th><th class="r">Qty</th><th class="r">List price</th><th class="r">Discount</th><th class="r">Tax</th><th class="r">Total</th>'
+    : '<th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Total</th>';
   win.document.write(`<!DOCTYPE html><html><head><title>${esc(q.quoteNumber)}</title>
   <style>
     body{font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;color:#102C32;padding:32px;max-width:820px;margin:auto}
@@ -36,22 +50,23 @@ export function printQuotation(q) {
   </style></head><body>
   <div class="head">
     <div><h1>Meridian Quality Management</h1><p class="muted">ISO 9001 / Six Sigma / GMP Advisory Services</p></div>
-    <div style="text-align:right"><strong style="font-size:16px">QUOTATION</strong><p class="muted">${esc(q.quoteNumber)}</p><p class="muted">Status: ${esc(q.status)}</p></div>
+    <div style="text-align:right"><strong style="font-size:16px">QUOTATION</strong><p class="muted">${esc(q.quoteNumber)}</p><p class="muted">Stage: ${esc(n.stage)}</p></div>
   </div>
   <div style="display:flex;justify-content:space-between;font-size:12px">
-    <div><p class="muted">Prepared for</p><strong>${esc(q.customer)}</strong><p class="muted">${esc(q.relatedDeal)}</p></div>
-    <div style="text-align:right"><p class="muted">Issue date: <strong>${esc(q.issueDate)}</strong></p><p class="muted">Valid until: <strong>${esc(q.expiryDate)}</strong></p><p class="muted">Prepared by: <strong>${esc(q.preparedBy)}</strong></p></div>
+    <div><p class="muted">Prepared for</p><strong>${esc(n.accountName)}</strong>${n.contactName ? `<p class="muted">Attn: ${esc(n.contactName)}</p>` : ''}<p class="muted">${esc(n.subject)}${n.dealName ? ` · ${esc(n.dealName)}` : ''}</p></div>
+    <div style="text-align:right"><p class="muted">Issue date: <strong>${esc(q.issueDate)}</strong></p><p class="muted">Valid until: <strong>${esc(q.expiryDate)}</strong></p><p class="muted">Quote owner: <strong>${esc(n.owner)}</strong></p></div>
   </div>
-  <table><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Total</th></tr></thead><tbody>
-  ${(q.lineItems || []).map(i => `<tr><td>${esc(i.description)}</td><td class="r">${esc(i.quantity)}</td><td class="r">${money(i.unitPrice)}</td><td class="r">${money(i.total)}</td></tr>`).join('')}
+  <table><thead><tr>${head}</tr></thead><tbody>
+  ${rows}
   </tbody></table>
   <div class="totals">
     <div><span>Subtotal</span><span>${money(a.subtotal)}</span></div>
-    ${a.discount ? `<div><span>Discount (${esc(q.discountPercent)}%)</span><span>- ${money(a.discount)}</span></div>` : ''}
-    <div><span>Tax (${esc(q.taxPercent)}%)</span><span>${money(a.tax)}</span></div>
+    ${a.discount ? `<div><span>Discount${items ? '' : ` (${esc(q.discountPercent)}%)`}</span><span>- ${money(a.discount)}</span></div>` : ''}
+    <div><span>Tax${items ? '' : ` (${esc(q.taxPercent)}%)`}</span><span>${money(a.tax)}</span></div>
+    ${a.adjustment ? `<div><span>Adjustment</span><span>${money(a.adjustment)}</span></div>` : ''}
     <div class="grand"><span>Total</span><span>${money(a.total)}</span></div>
   </div>
-  ${q.notes ? `<div class="terms"><strong>Terms &amp; notes</strong><br/>${esc(q.notes)}</div>` : ''}
+  ${q.notes ? `<div class="terms"><strong>Terms &amp; conditions</strong><br/>${esc(q.notes)}</div>` : ''}
   <p class="note">This document is a quotation for proposed services and is not a tax invoice.</p>
   <script>window.onload=function(){window.print();}</script>
   </body></html>`);

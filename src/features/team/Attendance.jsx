@@ -2,17 +2,24 @@ import React, { useMemo, useState } from 'react';
 import { format, subDays, isSunday, parseISO } from 'date-fns';
 import {
   LogIn, LogOut, Coffee, Play, Users, Clock, AlarmClock, Plane, Building2, Home, MapPin, TimerReset, Sparkles,
+  CalendarClock, Pencil, Trash2,
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import { useToast } from '../../components/ui/Toast';
 import useCollection from '../../hooks/useCollection';
 import { generateId } from '../../utils/format';
+import { useAuth } from '../../lib/auth';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { SuggestInput, useUserNames } from '../sales-analytics/deals/DealFormModal';
 import {
   MemberAvatar, ProgressRing, Pill, DeptChip, MiniStat, useTeamMembers, useNow,
 } from './teamUi';
 
+// Used for anyone a Manager, CEO or Admin has not set working hours for yet.
 const LATE_AFTER = '09:15';
 const TARGET_MIN = 8 * 60;
+const SETS_HOURS = ['Admin', 'CEO', 'Manager'];
+const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 const MODES = [
   { id: 'Office', icon: Building2 },
   { id: 'Remote', icon: Home },
@@ -23,6 +30,13 @@ const toMin = (t) => { if (!t) return 0; const [h, m] = t.split(':').map(Number)
 const hhmm = (d) => format(d, 'HH:mm');
 const fmtDur = (min) => `${Math.floor(min / 60)}h ${String(Math.max(0, Math.round(min % 60))).padStart(2, '0')}m`;
 const to12 = (t) => (t ? format(parseISO(`2000-01-01T${t}`), 'h:mm a') : '—');
+
+/** Length of a working day from its check-in and check-out times (allows overnight shifts). */
+const shiftMinutes = (shift) => {
+  if (!shift?.checkIn || !shift?.checkOut) return TARGET_MIN;
+  const d = toMin(shift.checkOut) - toMin(shift.checkIn);
+  return d > 0 ? d : d + 24 * 60;
+};
 
 /** Minutes worked for a record (live when still checked in), minus breaks. */
 function workedMinutes(rec, now) {
@@ -40,11 +54,30 @@ export default function Attendance() {
   const [leaves] = useCollection('leaveRequests');
   const [mode, setMode] = useState('Office');
   const [dept, setDept] = useState('all');
+  const { role, user } = useAuth();
+  const canSetHours = SETS_HOURS.includes(role);
+  const userNames = useUserNames();
+  const [schedules, setSchedules] = useCollection('workSchedules');
+  const [hoursForm, setHoursForm] = useState({ member: '', checkIn: '09:00', checkOut: '17:00' });
+  const [removeHours, setRemoveHours] = useState(null);
+
+  /** The working hours set for a user (the most recently changed, if more than one). */
+  const shiftFor = (name) => schedules
+    .filter(sc => sameName(sc.member, name))
+    .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))[0] || null;
+  const lateAfter = (name) => shiftFor(name)?.checkIn || LATE_AFTER;
+  const isLate = (rec, name) => !!rec?.checkIn && rec.checkIn > lateAfter(name);
+  const leftEarly = (rec, name) => {
+    const sh = shiftFor(name);
+    return !!(sh?.checkOut && rec?.checkOut && rec.checkOut < sh.checkOut && toMin(sh.checkOut) > toMin(sh.checkIn));
+  };
 
   const todayKey = format(now, 'yyyy-MM-dd');
   const mine = records.find(r => r.member === me && r.date === todayKey);
   const onBreak = !!mine?.breaks?.some(b => !b.end);
   const worked = workedMinutes(mine, now);
+  const myShift = shiftFor(me);
+  const myTarget = shiftMinutes(myShift);
 
   const onLeaveToday = useMemo(() => new Set(
     leaves.filter(l => l.status === 'Approved' && l.type !== 'Work from home' && l.from <= todayKey && l.to >= todayKey).map(l => l.member),
@@ -54,13 +87,15 @@ export default function Attendance() {
 
   const checkIn = () => {
     const t = hhmm(new Date());
+    const start = lateAfter(me);
     setRecords(prev => [...prev, { id: `att-${generateId()}`, member: me, date: todayKey, checkIn: t, checkOut: '', mode, breaks: [] }]);
-    addToast(t > LATE_AFTER ? `Checked in at ${to12(t)} — a little late today.` : `Checked in at ${to12(t)}. Have a productive day!`, t > LATE_AFTER ? 'warning' : 'success');
+    addToast(t > start ? `Checked in at ${to12(t)} — after your ${to12(start)} start.` : `Checked in at ${to12(t)}. Have a productive day!`, t > start ? 'warning' : 'success');
   };
   const checkOut = () => {
     const t = hhmm(new Date());
     updateMine(r => ({ ...r, checkOut: t, breaks: (r.breaks || []).map(b => (b.end ? b : { ...b, end: t })) }));
-    addToast(`Checked out at ${to12(t)} · ${fmtDur(worked)} worked today.`, 'success');
+    const early = leftEarly({ checkOut: t }, me);
+    addToast(`Checked out at ${to12(t)} · ${fmtDur(worked)} worked today${early ? ` — before your ${to12(myShift.checkOut)} finish` : ''}.`, early ? 'warning' : 'success');
   };
   const toggleBreak = () => {
     const t = hhmm(new Date());
@@ -81,7 +116,7 @@ export default function Attendance() {
     let state = 'absent';
     if (onLeaveToday.has(m.name)) state = 'leave';
     if (rec) state = rec.checkOut ? 'out' : 'in';
-    return { ...m, rec, state, late: rec ? rec.checkIn > LATE_AFTER : false, minutes: workedMinutes(rec, now) };
+    return { ...m, rec, state, shift: shiftFor(m.name), late: isLate(rec, m.name), early: leftEarly(rec, m.name), minutes: workedMinutes(rec, now) };
   });
   const present = roster.filter(r => r.rec).length;
   const late = roster.filter(r => r.late).length;
@@ -102,6 +137,28 @@ export default function Attendance() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const filteredRoster = roster.filter(r => dept === 'all' || r.department === dept);
   const departments = [...new Set(members.map(m => m.department))];
+
+  // ── Working hours (set by Admin, CEO or Manager) ──
+  const hourUsers = [...new Set([...userNames, ...members.map(m => m.name)].map(n => (n || '').trim()).filter(Boolean))].sort();
+  const setByMe = schedules.filter(sc => !sc.createdBy || sc.createdBy === user?.id)
+    .sort((a, b) => (a.member || '').localeCompare(b.member || ''));
+  const saveHours = (e) => {
+    e.preventDefault();
+    const member = hoursForm.member.trim();
+    if (!member || !hoursForm.checkIn || !hoursForm.checkOut) return;
+    if (hoursForm.checkIn === hoursForm.checkOut) { addToast('Check-in and check-out times must be different.', 'error'); return; }
+    const existing = setByMe.find(sc => sameName(sc.member, member));
+    const fields = { member, checkIn: hoursForm.checkIn, checkOut: hoursForm.checkOut, setBy: me };
+    if (existing) setSchedules(prev => prev.map(sc => (sc.id === existing.id ? { ...sc, ...fields } : sc)));
+    else setSchedules(prev => [...prev, { id: `ws-${generateId()}`, ...fields }]);
+    addToast(`${member}: ${to12(fields.checkIn)} – ${to12(fields.checkOut)} saved.`, 'success');
+    setHoursForm({ member: '', checkIn: hoursForm.checkIn, checkOut: hoursForm.checkOut });
+  };
+  const confirmRemoveHours = () => {
+    setSchedules(prev => prev.filter(sc => sc.id !== removeHours.id));
+    addToast(`Working hours removed for ${removeHours.member}.`, 'success');
+    setRemoveHours(null);
+  };
 
   const STATE = {
     in: { label: 'Working', tone: 'success' },
@@ -127,6 +184,12 @@ export default function Attendance() {
                 <span className="text-xl font-bold text-white/60 ml-2">{format(now, 'a')}</span>
               </p>
               <p className="text-white/70 text-sm mt-1">{format(now, 'EEEE, d MMMM yyyy')}</p>
+              <p className="text-white/80 text-sm mt-1 flex items-center gap-1.5">
+                <CalendarClock size={14} className="text-primrose" aria-hidden="true" />
+                {myShift
+                  ? <>Your working hours: <b>{to12(myShift.checkIn)} – {to12(myShift.checkOut)}</b>{myShift.setBy && <span className="text-white/60">· set by {myShift.setBy}</span>}</>
+                  : <span className="text-white/60">No working hours set for you yet.</span>}
+              </p>
 
               <div className="mt-5 text-sm">
                 {!mine && <p className="text-white/80">You haven’t checked in yet today.</p>}
@@ -183,10 +246,10 @@ export default function Attendance() {
             </div>
 
             <div className="flex sm:flex-col items-center gap-4 sm:gap-2">
-              <ProgressRing value={(worked / TARGET_MIN) * 100} size={150} stroke={12} color="#F2E6A2" track="rgb(255 255 255 / 0.12)">
+              <ProgressRing value={(worked / myTarget) * 100} size={150} stroke={12} color="#F2E6A2" track="rgb(255 255 255 / 0.12)">
                 <span>
                   <span className="block text-2xl font-extrabold tabular-nums">{fmtDur(worked)}</span>
-                  <span className="block text-[11px] uppercase tracking-wider text-white/60">of 8h target</span>
+                  <span className="block text-[11px] uppercase tracking-wider text-white/60">of {fmtDur(myTarget).replace(' 00m', '')} target</span>
                 </span>
               </ProgressRing>
               {mine?.breaks?.length > 0 && <p className="text-xs text-white/60">{mine.breaks.length} break{mine.breaks.length > 1 ? 's' : ''} today</p>}
@@ -197,7 +260,7 @@ export default function Attendance() {
         {/* KPIs */}
         <div className="grid grid-cols-2 gap-4 content-start">
           <MiniStat icon={Users} label="Present today" value={`${present}/${members.length}`} hint={`${Math.round((present / members.length) * 100)}% attendance`} tone="teal" />
-          <MiniStat icon={AlarmClock} label="Late arrivals" value={late} hint={`After ${to12(LATE_AFTER)}`} tone="orange" />
+          <MiniStat icon={AlarmClock} label="Late arrivals" value={late} hint="After their check-in time" tone="orange" />
           <MiniStat icon={Plane} label="On leave" value={onLeave} hint="Approved leave today" tone="primrose" />
           <MiniStat icon={Clock} label="Avg. day this week" value={fmtDur(avgHours)} hint={`${missing} not checked in yet`} tone="bright" />
           <div className="col-span-2 card p-4">
@@ -234,6 +297,7 @@ export default function Attendance() {
               <thead className="bg-gray-50 text-left text-xs text-gray-600">
                 <tr>
                   <th className="px-5 py-3 font-bold">Member</th>
+                  <th className="px-3 py-3 font-bold">Working hours</th>
                   <th className="px-3 py-3 font-bold">Check-in</th>
                   <th className="px-3 py-3 font-bold">Check-out</th>
                   <th className="px-3 py-3 font-bold">Worked</th>
@@ -252,18 +316,24 @@ export default function Attendance() {
                         </div>
                       </div>
                     </td>
+                    <td className="px-3 py-3 whitespace-nowrap text-gray-600">
+                      {r.shift ? `${to12(r.shift.checkIn)} – ${to12(r.shift.checkOut)}` : <span className="text-gray-400">Not set</span>}
+                    </td>
                     <td className="px-3 py-3 whitespace-nowrap">
                       {r.rec ? <span className={r.late ? 'text-accent-700 font-semibold' : 'text-gray-700'}>{to12(r.rec.checkIn)}</span> : <span className="text-gray-400">—</span>}
                       {r.late && <Pill tone="warning" className="ml-2">Late</Pill>}
                       {r.rec?.mode && r.rec.mode !== 'Office' && <span className="block text-[11px] text-gray-500">{r.rec.mode}</span>}
                     </td>
-                    <td className="px-3 py-3 text-gray-700 whitespace-nowrap">{r.rec?.checkOut ? to12(r.rec.checkOut) : <span className="text-gray-400">—</span>}</td>
+                    <td className="px-3 py-3 text-gray-700 whitespace-nowrap">
+                      {r.rec?.checkOut ? <span className={r.early ? 'text-accent-700 font-semibold' : ''}>{to12(r.rec.checkOut)}</span> : <span className="text-gray-400">—</span>}
+                      {r.early && <Pill tone="warning" className="ml-2">Left early</Pill>}
+                    </td>
                     <td className="px-3 py-3 w-40">
                       {r.rec ? (
                         <div>
                           <p className="font-semibold text-gray-800 tabular-nums">{fmtDur(r.minutes)}</p>
                           <div className="h-1.5 rounded-full bg-gray-100 mt-1 overflow-hidden">
-                            <div className={`h-full rounded-full ${r.minutes >= TARGET_MIN ? 'bg-success-500' : 'bg-teal-500'}`} style={{ width: `${Math.min(100, (r.minutes / TARGET_MIN) * 100)}%` }} />
+                            <div className={`h-full rounded-full ${r.minutes >= shiftMinutes(r.shift) ? 'bg-success-500' : 'bg-teal-500'}`} style={{ width: `${Math.min(100, (r.minutes / shiftMinutes(r.shift)) * 100)}%` }} />
                           </div>
                         </div>
                       ) : <span className="text-gray-400">—</span>}
@@ -301,7 +371,7 @@ export default function Attendance() {
                       const rec = records.find(r => r.member === m.name && r.date === key);
                       const lv = leaves.some(l => l.member === m.name && l.status === 'Approved' && l.from <= key && l.to >= key);
                       const live = rec && !rec.checkOut && key === todayKey;
-                      const cls = rec ? (live ? 'bg-teal-500 animate-pulse' : rec.checkIn > LATE_AFTER ? 'bg-accent' : 'bg-teal-800') : lv ? 'bg-primrose' : 'bg-gray-100';
+                      const cls = rec ? (live ? 'bg-teal-500 animate-pulse' : isLate(rec, m.name) ? 'bg-accent' : 'bg-teal-800') : lv ? 'bg-primrose' : 'bg-gray-100';
                       const tip = rec ? `${to12(rec.checkIn)} → ${rec.checkOut ? to12(rec.checkOut) : 'now'} · ${fmtDur(workedMinutes(rec, now))}` : lv ? 'On leave' : 'No record';
                       return (
                         <td key={key} className="p-1 text-center">
@@ -321,6 +391,73 @@ export default function Attendance() {
           </div>
         </section>
       </div>
+
+      {canSetHours && (
+        <section className="card mt-6" aria-labelledby="working-hours-heading">
+          <div className="card-header gap-3 flex-wrap">
+            <div>
+              <h2 id="working-hours-heading" className="text-[15px] font-bold text-gray-900 flex items-center gap-2"><CalendarClock size={16} className="text-brand" aria-hidden="true" /> Working hours</h2>
+              <p className="text-xs text-gray-500">Set each user’s check-in and check-out time. Late arrivals and early check-outs are measured against these.</p>
+            </div>
+          </div>
+          <form onSubmit={saveHours} className="px-5 pt-4 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_150px_150px_auto] gap-3 items-end">
+            <div>
+              <label htmlFor="hours-member" className="form-label">User</label>
+              <SuggestInput id="hours-member" required value={hoursForm.member} onChange={v => setHoursForm(f => ({ ...f, member: v }))} options={hourUsers} placeholder="Choose a user" />
+            </div>
+            <div>
+              <label htmlFor="hours-in" className="form-label">Check-in time</label>
+              <input id="hours-in" type="time" required className="form-input" value={hoursForm.checkIn} onChange={e => setHoursForm(f => ({ ...f, checkIn: e.target.value }))} />
+            </div>
+            <div>
+              <label htmlFor="hours-out" className="form-label">Check-out time</label>
+              <input id="hours-out" type="time" required className="form-input" value={hoursForm.checkOut} onChange={e => setHoursForm(f => ({ ...f, checkOut: e.target.value }))} />
+            </div>
+            <button type="submit" className="btn-primary">Save hours</button>
+          </form>
+          <div className="overflow-x-auto mt-4">
+            <table className="w-full text-[13px] min-w-[520px]">
+              <thead className="bg-gray-50 text-left text-xs text-gray-600">
+                <tr>
+                  <th className="px-5 py-3 font-bold">User</th>
+                  <th className="px-3 py-3 font-bold">Check-in</th>
+                  <th className="px-3 py-3 font-bold">Check-out</th>
+                  <th className="px-3 py-3 font-bold">Day length</th>
+                  <th className="px-3 py-3 font-bold w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {setByMe.length === 0 && (
+                  <tr><td colSpan={5} className="px-5 py-6 text-center text-gray-500">No working hours set yet.</td></tr>
+                )}
+                {setByMe.map(sc => (
+                  <tr key={sc.id} className="border-t border-[color:var(--border-subtle)]">
+                    <td className="px-5 py-3"><span className="flex items-center gap-2"><MemberAvatar name={sc.member} size="xs" /><span className="font-semibold text-gray-900">{sc.member}</span></span></td>
+                    <td className="px-3 py-3 text-gray-700">{to12(sc.checkIn)}</td>
+                    <td className="px-3 py-3 text-gray-700">{to12(sc.checkOut)}</td>
+                    <td className="px-3 py-3 text-gray-700">{fmtDur(shiftMinutes(sc))}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-1">
+                        <button type="button" className="p-1.5 text-gray-500 hover:text-info rounded-lg hover:bg-gray-100" aria-label={`Edit working hours for ${sc.member}`} title="Edit" onClick={() => setHoursForm({ member: sc.member, checkIn: sc.checkIn, checkOut: sc.checkOut })}><Pencil size={14} /></button>
+                        <button type="button" className="p-1.5 text-gray-500 hover:text-danger rounded-lg hover:bg-gray-100" aria-label={`Remove working hours for ${sc.member}`} title="Remove" onClick={() => setRemoveHours(sc)}><Trash2 size={14} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <ConfirmDialog
+        isOpen={!!removeHours}
+        onClose={() => setRemoveHours(null)}
+        onConfirm={confirmRemoveHours}
+        title="Remove working hours"
+        message={`Remove the working hours for ${removeHours?.member}? Their check-ins will be measured against the default 9:15 AM start.`}
+        confirmLabel="Remove"
+      />
     </div>
   );
 }

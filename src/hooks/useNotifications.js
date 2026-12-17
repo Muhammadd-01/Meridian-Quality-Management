@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth';
 import { ENTITIES } from '../data/entities';
 import { loadRemoteCollection } from '../lib/remoteCollections';
 import { callReminderAt } from '../lib/calls';
+import { taskReminderAt } from '../lib/tasks';
 
 /** How often time-based alerts are re-checked and assigned work is re-fetched. */
 const REFRESH_MS = 60_000;
@@ -101,6 +102,22 @@ export default function useNotifications() {
       });
     }
 
+    // Task reminders: the task owner is alerted from the reminder time set on the task.
+    if (isPathVisible('/projects/tasks')) {
+      tasks.forEach(t => {
+        const remindAt = taskReminderAt(t);
+        if (!remindAt || remindAt > today || (t.assignedTo && !sameName(t.assignedTo, me))) return;
+        list.push({
+          id: `task-reminder:${t.id}:${t.reminderAt}`,
+          kind: 'warning',
+          title: `Task reminder: ${t.title}`,
+          detail: [t.dueDate && `Due ${t.dueDate}`, t.name, t.relatedTo].filter(Boolean).join(' · '),
+          at: remindAt.toISOString(),
+          to: `/projects/tasks?q=${encodeURIComponent(t.title)}`,
+        });
+      });
+    }
+
     // Alerts for hidden features (tasks, quotations, reminders) are not raised.
     if (prefs.deadlines && isPathVisible('/projects/tasks')) {
       tasks.forEach(t => {
@@ -110,7 +127,7 @@ export default function useNotifications() {
         if (days < 0) {
           list.push({ id: `task-overdue:${t.id}:${t.dueDate}`, kind: 'danger', title: `Task overdue: ${t.title}`, detail: `${Math.abs(days)} day(s) past due · ${t.assignedTo || 'Unassigned'}`, at: due.toISOString(), to: `/projects/tasks?q=${encodeURIComponent(t.title)}` });
         } else if (days <= 3) {
-          list.push({ id: `task-due:${t.id}:${t.dueDate}`, kind: 'warning', title: `Task due ${days === 0 ? 'today' : `in ${days} day(s)`}: ${t.title}`, detail: t.project, at: today.toISOString(), to: `/projects/tasks?q=${encodeURIComponent(t.title)}` });
+          list.push({ id: `task-due:${t.id}:${t.dueDate}`, kind: 'warning', title: `Task due ${days === 0 ? 'today' : `in ${days} day(s)`}: ${t.title}`, detail: t.relatedTo || t.project, at: today.toISOString(), to: `/projects/tasks?q=${encodeURIComponent(t.title)}` });
         }
       });
     }

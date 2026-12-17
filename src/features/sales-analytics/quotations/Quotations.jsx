@@ -1,8 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
-  FileSpreadsheet, Plus, Pencil, Trash2, Eye, Download, CheckCircle2,
-  Printer, DollarSign, Calendar, Building2, User, FileText,
-  AlertCircle, Clock, ShieldCheck, X
+  FileSpreadsheet, Plus, Trash2, Eye, CheckCircle2, Printer, DollarSign, Clock, X,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import StatCard from '../../../components/ui/StatCard';
@@ -19,133 +17,259 @@ import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import { printQuotation, quotationAmounts } from '../../../utils/quotationPrint';
+import { formatCurrency, formatDate, generateId } from '../../../utils/format';
+import { useSettings } from '../../../lib/settings';
+import { Row, useLookupNames } from '../../../components/ui/FormRow';
+import { SuggestInput, SelectDropdown } from '../deals/DealFormModal';
+import {
+  QUOTE_STAGES, CARRIERS, normalizeQuote, itemAmounts, quoteTotals, statusForStage, stageForStatus,
+} from '../../../lib/quotes';
 
 const todayKey = () => new Date().toISOString().slice(0, 10);
 // "Expired" is derived: a sent quotation whose validity date has passed.
 const displayStatus = (q) => (q.status === 'Sent' && q.expiryDate && q.expiryDate < todayKey() ? 'Expired' : q.status);
 const NEXT_STATUSES = { Draft: ['Sent'], Sent: ['Accepted', 'Declined'], Accepted: [], Declined: ['Draft'] };
-import { formatCurrency, formatDate, generateId } from '../../../utils/format';
+const sar = (n) => `SAR ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const SEARCH_KEYS = ['subject', 'quoteNumber', 'accountName', 'contactName', 'dealName', 'owner', 'stage'];
+const ADDRESS_PARTS = [['street', 'Street'], ['city', 'City'], ['state', 'State'], ['code', 'Code'], ['country', 'Country']];
+const blankAddress = () => ({ street: '', city: '', state: '', code: '', country: '' });
+const blankItem = () => ({ id: generateId(), productName: '', description: '', quantity: '1', listPrice: '', discount: '', tax: '' });
+
+const blankQuote = (owner) => ({
+  owner, subject: '', stage: 'Draft', team: '', carrier: 'FedEX',
+  dealName: '', validUntil: '', contactName: '', accountName: '',
+  billing: blankAddress(), shipping: blankAddress(),
+  items: [blankItem()], adjustment: '', terms: '', description: '',
+});
+
+function QuoteFormModal({ form, setForm, onClose, onSave, names }) {
+  if (!form) return null;
+  const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }));
+  const setAddr = (which, part) => (e) => setForm(f => ({ ...f, [which]: { ...f[which], [part]: e.target.value } }));
+  const setItem = (idx, k) => (e) => setForm(f => ({ ...f, items: f.items.map((it, i) => (i === idx ? { ...it, [k]: e.target.value } : it)) }));
+  const totals = quoteTotals(form.items, form.adjustment);
+  const num = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  return (
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Create Quote"
+      size="xl"
+      footer={(
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-outline" onClick={onClose}>Cancel</button>
+          <button type="submit" form="quote-form" name="saveNew" value="1" className="btn-outline">Save and New</button>
+          <button type="submit" form="quote-form" className="btn-primary">Save</button>
+        </div>
+      )}
+    >
+      <form
+        id="quote-form"
+        onSubmit={(e) => { e.preventDefault(); onSave(form, e.nativeEvent?.submitter?.name === 'saveNew'); }}
+        className="space-y-6"
+      >
+        <section>
+          <h3 className="text-sm font-bold text-gray-900 mb-3">Quote Information</h3>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-3">
+            <Row label="Quote Owner" htmlFor="quote-owner" labelWidth={110}>
+              <SuggestInput id="quote-owner" value={form.owner} onChange={set('owner')} options={names.users} placeholder="Choose a user" />
+            </Row>
+            <Row label="Deal Name" htmlFor="quote-deal" labelWidth={110}>
+              <SuggestInput id="quote-deal" value={form.dealName} onChange={set('dealName')} options={names.deals} placeholder="Search deals" />
+            </Row>
+            <Row label="Subject" htmlFor="quote-subject" required labelWidth={110}>
+              <input id="quote-subject" className="form-input" required value={form.subject} onChange={e => set('subject')(e.target.value)} />
+            </Row>
+            <Row label="Valid Until" htmlFor="quote-valid" labelWidth={110}>
+              <input id="quote-valid" type="date" className="form-input" value={form.validUntil} onChange={e => set('validUntil')(e.target.value)} />
+            </Row>
+            <Row label="Quote Stage" htmlFor="quote-stage" labelWidth={110}>
+              <SelectDropdown id="quote-stage" value={form.stage} onChange={v => set('stage')(v || 'Draft')} options={QUOTE_STAGES} />
+            </Row>
+            <Row label="Contact Name" htmlFor="quote-contact" labelWidth={110}>
+              <SuggestInput id="quote-contact" value={form.contactName} onChange={set('contactName')} options={names.contacts} placeholder="Search contacts" />
+            </Row>
+            <Row label="Team" htmlFor="quote-team" labelWidth={110}>
+              <input id="quote-team" className="form-input" value={form.team} onChange={e => set('team')(e.target.value)} />
+            </Row>
+            <Row label="Account Name" htmlFor="quote-account" required labelWidth={110}>
+              <SuggestInput id="quote-account" required value={form.accountName} onChange={set('accountName')} options={names.accounts} placeholder="Search accounts" />
+            </Row>
+            <Row label="Carrier" htmlFor="quote-carrier" labelWidth={110}>
+              <SelectDropdown id="quote-carrier" value={form.carrier} onChange={set('carrier')} options={CARRIERS} />
+            </Row>
+          </div>
+        </section>
+
+        <section>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-gray-900">Address Information</h3>
+            <button type="button" className="btn-outline btn-sm" onClick={() => setForm(f => ({ ...f, shipping: { ...f.billing } }))}>Copy Address</button>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-3">
+            {ADDRESS_PARTS.map(([part, label]) => (
+              <React.Fragment key={part}>
+                <Row label={`Billing ${label}`} htmlFor={`quote-billing-${part}`} labelWidth={110}>
+                  <input id={`quote-billing-${part}`} className="form-input" value={form.billing[part]} onChange={setAddr('billing', part)} />
+                </Row>
+                <Row label={`Shipping ${label}`} htmlFor={`quote-shipping-${part}`} labelWidth={110}>
+                  <input id={`quote-shipping-${part}`} className="form-input" value={form.shipping[part]} onChange={setAddr('shipping', part)} />
+                </Row>
+              </React.Fragment>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h3 className="text-sm font-bold text-gray-900 mb-3">Quoted Items <span className="text-danger">*</span></h3>
+          <div className="overflow-x-auto rounded-lg ring-1 ring-gray-200">
+            <table className="w-full text-xs min-w-[820px]">
+              <thead className="bg-gray-50 text-gray-700">
+                <tr>
+                  <th className="p-2 w-12 text-center font-bold">S.NO</th>
+                  <th className="p-2 text-left font-bold">Product Name <span className="text-danger">*</span></th>
+                  <th className="p-2 w-20 text-left font-bold">Quantity</th>
+                  <th className="p-2 w-28 text-left font-bold">List Price (SAR)</th>
+                  <th className="p-2 w-28 text-left font-bold">Amount (SAR)</th>
+                  <th className="p-2 w-24 text-left font-bold">Discount (SAR)</th>
+                  <th className="p-2 w-24 text-left font-bold">Tax (SAR)</th>
+                  <th className="p-2 w-28 text-left font-bold">Total (SAR)</th>
+                  <th className="p-2 w-8" />
+                </tr>
+              </thead>
+              <tbody>
+                {form.items.map((it, idx) => {
+                  const a = itemAmounts(it);
+                  return (
+                    <tr key={it.id} className="border-t border-gray-100 align-top">
+                      <td className="p-2 text-center text-gray-600 pt-4">{idx + 1}</td>
+                      <td className="p-2 space-y-1.5">
+                        <input aria-label={`Product name, row ${idx + 1}`} required className="form-input text-xs" value={it.productName} onChange={setItem(idx, 'productName')} />
+                        <textarea aria-label={`Description, row ${idx + 1}`} rows={2} placeholder="Description" className="form-input text-xs" value={it.description} onChange={setItem(idx, 'description')} />
+                      </td>
+                      <td className="p-2"><input aria-label={`Quantity, row ${idx + 1}`} type="number" min="0" step="any" className="form-input text-xs" value={it.quantity} onChange={setItem(idx, 'quantity')} /></td>
+                      <td className="p-2"><input aria-label={`List price, row ${idx + 1}`} type="number" min="0" step="any" className="form-input text-xs" value={it.listPrice} onChange={setItem(idx, 'listPrice')} /></td>
+                      <td className="p-2"><input aria-label={`Amount, row ${idx + 1}`} readOnly className="form-input text-xs !bg-gray-50" value={num(a.amount)} /></td>
+                      <td className="p-2"><input aria-label={`Discount, row ${idx + 1}`} type="number" min="0" step="any" className="form-input text-xs" value={it.discount} onChange={setItem(idx, 'discount')} /></td>
+                      <td className="p-2"><input aria-label={`Tax, row ${idx + 1}`} type="number" min="0" step="any" className="form-input text-xs" value={it.tax} onChange={setItem(idx, 'tax')} /></td>
+                      <td className="p-2"><input aria-label={`Total, row ${idx + 1}`} readOnly className="form-input text-xs !bg-gray-50" value={num(a.total)} /></td>
+                      <td className="p-2 pt-3.5">
+                        {form.items.length > 1 && (
+                          <button type="button" aria-label={`Remove row ${idx + 1}`} className="text-gray-400 hover:text-danger" onClick={() => setForm(f => ({ ...f, items: f.items.filter((_, i) => i !== idx) }))}><X size={14} /></button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mt-3">
+            <button type="button" className="btn-outline btn-sm self-start" onClick={() => setForm(f => ({ ...f, items: [...f.items, blankItem()] }))}>Add row</button>
+            <dl className="w-full sm:w-80 rounded-lg ring-1 ring-gray-200 divide-y divide-gray-100 text-sm">
+              {[['Sub Total', totals.subTotal], ['Discount', totals.discount], ['Tax', totals.tax]].map(([label, v]) => (
+                <div key={label} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <dt className="text-gray-600">{label} <span className="text-gray-400 text-xs">(SAR)</span></dt>
+                  <dd className="w-36"><input readOnly aria-label={label} className="form-input text-right text-xs !bg-gray-50" value={num(v)} /></dd>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt><label htmlFor="quote-adjustment" className="text-gray-600">Adjustment <span className="text-gray-400 text-xs">(SAR)</span></label></dt>
+                <dd className="w-36"><input id="quote-adjustment" type="number" step="any" className="form-input text-right text-xs" value={form.adjustment} onChange={e => set('adjustment')(e.target.value)} /></dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-gray-900 font-semibold">Grand Total <span className="text-gray-400 text-xs">(SAR)</span></dt>
+                <dd className="w-36"><input readOnly aria-label="Grand Total" className="form-input text-right text-xs font-bold !bg-gray-50" value={num(totals.grandTotal)} /></dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="text-sm font-bold text-gray-900 mb-3">Terms and Conditions</h3>
+          <Row label="Terms and Conditions" htmlFor="quote-terms">
+            <textarea id="quote-terms" rows={2} className="form-input" value={form.terms} onChange={e => set('terms')(e.target.value)} />
+          </Row>
+        </section>
+        <section>
+          <h3 className="text-sm font-bold text-gray-900 mb-3">Description Information</h3>
+          <Row label="Description" htmlFor="quote-description">
+            <textarea id="quote-description" rows={2} className="form-input" value={form.description} onChange={e => set('description')(e.target.value)} />
+          </Row>
+        </section>
+      </form>
+    </Modal>
+  );
+}
 
 export default function Quotations() {
-  const [quotations, setQuotations] = useCollection('quotations');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [modalOpen, setModalOpen] = useState(false);
+  const [rawQuotations, setQuotations] = useCollection('quotations');
+  const [{ profile }] = useSettings();
+  const names = useLookupNames();
+  const [stageFilter, setStageFilter] = useState('All');
+  const [form, setForm] = useState(null);
   const [viewQuote, setViewQuote] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const addToast = useToast();
 
+  const quotations = useMemo(() => rawQuotations.map(normalizeQuote), [rawQuotations]);
+
   // Search
-  const { query, setQuery, filtered: searchFiltered } = useSearch(quotations, ['quoteNumber', 'customer', 'relatedDeal', 'preparedBy']);
+  const { query, setQuery, filtered: searchFiltered } = useSearch(quotations, SEARCH_KEYS);
 
   // Filters
-  const filteredQuotations = useMemo(() => {
-    if (statusFilter === 'All') return searchFiltered;
-    return searchFiltered.filter(q => displayStatus(q).toLowerCase() === statusFilter.toLowerCase());
-  }, [searchFiltered, statusFilter]);
+  const filteredQuotations = useMemo(
+    () => (stageFilter === 'All' ? searchFiltered : searchFiltered.filter(q => q.stage === stageFilter)),
+    [searchFiltered, stageFilter]
+  );
 
   // Pagination
   const pagination = usePagination(filteredQuotations, 8);
 
-  // Form State
-  const [formData, setFormData] = useState({
-    quoteNumber: `QT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-    customer: 'Cascade Retail Grp',
-    relatedDeal: 'Cascade Retail Grp — ISO 9001 Renewal',
-    issueDate: new Date().toISOString().split('T')[0],
-    expiryDate: '2026-11-30',
-    preparedBy: 'Sarah Ahmed',
-    status: 'Sent',
-    discountPercent: 5,
-    taxPercent: 10,
-    notes: 'Valid for 30 calendar days. 50% advance on contract execution.',
-    lineItems: [
-      { id: 1, description: 'ISO 9001:2015 Pre-Audit Assessment & Gap Report', quantity: 1, unitPrice: 850000, total: 850000 },
-      { id: 2, description: 'Internal Quality Auditor Certification Workshop (20 Staff)', quantity: 1, unitPrice: 400000, total: 400000 },
-    ],
-  });
-
-  const handleOpenAdd = () => {
-    setFormData({
-      quoteNumber: `QT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      customer: 'Cascade Retail Grp',
-      relatedDeal: 'ISO 9001 Consulting Package',
-      issueDate: new Date().toISOString().split('T')[0],
-      expiryDate: '2026-11-30',
-      preparedBy: 'Sarah Ahmed',
-      status: 'Sent',
-      discountPercent: 5,
-      taxPercent: 10,
-      notes: 'Valid for 30 calendar days. 50% advance upon contract signing.',
-      lineItems: [
-        { id: 1, description: 'ISO 9001:2015 Pre-Audit Assessment & Gap Report', quantity: 1, unitPrice: 850000, total: 850000 },
-        { id: 2, description: 'Internal Quality Auditor Certification Workshop (20 Staff)', quantity: 1, unitPrice: 400000, total: 400000 },
-      ],
-    });
-    setModalOpen(true);
-  };
+  const handleOpenAdd = () => setForm(blankQuote(profile.name));
 
   // Quick Create menu / command palette open this form via ?action=new
   useQuickAction('new', handleOpenAdd);
 
-  const handleAddLineItem = () => {
-    setFormData(prev => ({
-      ...prev,
-      lineItems: [
-        ...prev.lineItems,
-        { id: Date.now(), description: 'New Scope Item', quantity: 1, unitPrice: 200000, total: 200000 }
-      ]
-    }));
-  };
-
-  const handleLineItemChange = (index, field, value) => {
-    const updated = [...formData.lineItems];
-    updated[index][field] = value;
-    if (field === 'quantity' || field === 'unitPrice') {
-      const q = Number(updated[index].quantity) || 0;
-      const p = Number(updated[index].unitPrice) || 0;
-      updated[index].total = q * p;
-    }
-    setFormData({ ...formData, lineItems: updated });
-  };
-
-  const handleRemoveLineItem = (index) => {
-    if (formData.lineItems.length <= 1) return;
-    setFormData({
-      ...formData,
-      lineItems: formData.lineItems.filter((_, i) => i !== index),
+  const handleSave = (f, andNew) => {
+    const items = f.items.map(it => {
+      const a = itemAmounts(it);
+      return {
+        id: it.id, productName: it.productName.trim(), description: it.description.trim(),
+        quantity: Number(it.quantity) || 0, listPrice: Number(it.listPrice) || 0, amount: a.amount,
+        discount: a.discount, tax: a.tax, total: a.total,
+      };
     });
-  };
-
-  // Compute Totals
-  const subtotal = formData.lineItems.reduce((acc, item) => acc + (item.total || 0), 0);
-  const discountAmount = (subtotal * (Number(formData.discountPercent) || 0)) / 100;
-  const taxableAmount = subtotal - discountAmount;
-  const taxAmount = (taxableAmount * (Number(formData.taxPercent) || 0)) / 100;
-  const grandTotal = taxableAmount + taxAmount;
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const newQuote = {
+    const t = quoteTotals(items, f.adjustment);
+    const quote = {
       id: `quote-${generateId()}`,
-      ...formData,
-      subtotal,
-      discountPercent: Number(formData.discountPercent),
-      taxPercent: Number(formData.taxPercent),
-      total: grandTotal,
+      quoteNumber: `QT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      owner: f.owner.trim(), subject: f.subject.trim(), stage: f.stage, team: f.team.trim(), carrier: f.carrier,
+      dealName: f.dealName.trim(), validUntil: f.validUntil, contactName: f.contactName.trim(), accountName: f.accountName.trim(),
+      billing: f.billing, shipping: f.shipping, items, adjustment: t.adjustment,
+      subTotal: t.subTotal, discountTotal: t.discount, taxTotal: t.tax, grandTotal: t.grandTotal,
+      terms: f.terms.trim(), description: f.description.trim(),
+      // Kept for the dashboard, calendar, account pages, search and print, which read these names.
+      customer: f.accountName.trim(), relatedDeal: f.dealName.trim(), preparedBy: f.owner.trim(),
+      issueDate: todayKey(), expiryDate: f.validUntil, status: statusForStage(f.stage),
+      subtotal: t.subTotal, discountPercent: 0, taxPercent: 0, total: t.grandTotal, notes: f.terms.trim(),
+      lineItems: items.map(i => ({ id: i.id, description: i.productName, quantity: i.quantity, unitPrice: i.listPrice, total: i.total })),
     };
-    setQuotations(prev => [newQuote, ...prev]);
-    addToast(`Quotation ${newQuote.quoteNumber} issued successfully!`, 'success');
-    setModalOpen(false);
+    setQuotations(prev => [quote, ...prev]);
+    addToast(`Quote "${quote.subject}" created.`, 'success');
+    setForm(andNew ? blankQuote(profile.name) : null);
   };
 
-  // Status workflow with history (Draft → Sent → Accepted / Declined).
+  // Status workflow with history (Draft → Sent → Accepted / Declined); the quote stage follows it.
   const handleChangeStatus = (quote, status) => {
     const entry = { status, at: new Date().toISOString() };
+    const stage = stageForStatus(status);
     setQuotations(prev => prev.map(q => (q.id === quote.id
-      ? { ...q, status, history: [...(q.history || []), entry] }
+      ? { ...q, status, stage, history: [...(q.history || []), entry] }
       : q)));
-    setViewQuote(v => (v && v.id === quote.id ? { ...v, status, history: [...(v.history || []), entry] } : v));
-    addToast(`${quote.quoteNumber} marked as ${status}.`, 'success');
+    setViewQuote(v => (v && v.id === quote.id ? { ...v, status, stage, history: [...(v.history || []), entry] } : v));
+    addToast(`${quote.subject} moved to ${stage}.`, 'success');
   };
 
   const handlePrint = (quote) => {
@@ -155,15 +279,16 @@ export default function Quotations() {
   const handleDelete = () => {
     if (!deleteConfirm) return;
     setQuotations(prev => prev.filter(q => q.id !== deleteConfirm.id));
-    addToast(`Quotation ${deleteConfirm.quoteNumber} removed.`, 'success');
+    addToast(`Quote "${deleteConfirm.subject}" removed.`, 'success');
     setDeleteConfirm(null);
   };
 
   // KPIs
-  const totalValue = quotations.reduce((sum, q) => sum + (q.total || 0), 0);
-  const acceptedValue = quotations.filter(q => q.status === 'Accepted').reduce((sum, q) => sum + (q.total || 0), 0);
-  const sentCount = quotations.filter(q => q.status === 'Sent').length;
-  const acceptedCount = quotations.filter(q => q.status === 'Accepted').length;
+  const totalValue = quotations.reduce((sum, q) => sum + (Number(q.grandTotal) || 0), 0);
+  const won = quotations.filter(q => q.stage === 'Closed Won');
+  const wonValue = won.reduce((sum, q) => sum + (Number(q.grandTotal) || 0), 0);
+  const openCount = quotations.filter(q => !['Closed Won', 'Closed Lost'].includes(q.stage)).length;
+  const viewAmounts = viewQuote ? quotationAmounts(viewQuote) : null;
 
   return (
     <div>
@@ -176,9 +301,9 @@ export default function Quotations() {
         ]}
         actions={
           <div className="flex items-center gap-2">
-            <DataTransferActions entityType="quotations" records={quotations} setRecords={setQuotations} filtered={filteredQuotations} />
+            <DataTransferActions entityType="quotations" records={rawQuotations} setRecords={setQuotations} filtered={filteredQuotations} />
             <button onClick={handleOpenAdd} className="btn-primary">
-              <Plus size={16} /> Create Quotation
+              <Plus size={16} /> Create Quote
             </button>
           </div>
         }
@@ -186,60 +311,23 @@ export default function Quotations() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard
-          title="Total Issued Quotes"
-          value={quotations.length}
-          subtitle="All generated estimates"
-          icon={FileSpreadsheet}
-          iconColor="bg-primary-100 text-brand"
-        />
-        <StatCard
-          title="Accepted Proposals"
-          value={acceptedCount}
-          subtitle={`Worth ${formatCurrency(acceptedValue)}`}
-          icon={CheckCircle2}
-          iconColor="bg-success/10 text-success"
-        />
-        <StatCard
-          title="Awaiting Decision"
-          value={sentCount}
-          subtitle="Proposals currently pending"
-          icon={Clock}
-          iconColor="bg-warning/10 text-warning"
-        />
-        <StatCard
-          title="Total Quote Portfolio"
-          value={formatCurrency(totalValue)}
-          subtitle="Cumulative commercial value"
-          icon={DollarSign}
-          iconColor="bg-accent/10 text-accent"
-        />
+        <StatCard title="Total Quotes" value={quotations.length} subtitle="All quotes" icon={FileSpreadsheet} iconColor="bg-primary-100 text-brand" />
+        <StatCard title="Closed Won" value={won.length} subtitle={`Worth ${formatCurrency(wonValue)}`} icon={CheckCircle2} iconColor="bg-success/10 text-success" />
+        <StatCard title="Open Quotes" value={openCount} subtitle="Not yet won or lost" icon={Clock} iconColor="bg-warning/10 text-warning" />
+        <StatCard title="Total Quote Value" value={formatCurrency(totalValue)} subtitle="Sum of grand totals" icon={DollarSign} iconColor="bg-accent/10 text-accent" />
       </div>
 
       {/* Filters and Search */}
       <div className="card p-4 mb-6">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="w-full sm:w-80">
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Search quote #, customer, author..."
-            />
+            <SearchInput value={query} onChange={setQuery} placeholder="Search subject, account, contact, owner..." />
           </div>
-          <div className="flex items-center gap-3">
-            <FilterDropdown
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={[
-                { value: 'All', label: 'All Statuses' },
-                { value: 'Sent', label: 'Sent' },
-                { value: 'Accepted', label: 'Accepted' },
-                { value: 'Draft', label: 'Draft' },
-                { value: 'Declined', label: 'Declined' },
-                { value: 'Expired', label: 'Expired' },
-              ]}
-            />
-          </div>
+          <FilterDropdown
+            value={stageFilter}
+            onChange={setStageFilter}
+            options={[{ value: 'All', label: 'All Quote Stages' }, ...QUOTE_STAGES.map(st => ({ value: st, label: st }))]}
+          />
         </div>
       </div>
 
@@ -249,51 +337,37 @@ export default function Quotations() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Quote Number</th>
-                <th>Client & Project Scope</th>
-                <th>Issue Date</th>
-                <th>Valid Until</th>
-                <th>Subtotal</th>
-                <th>Total (SAR)</th>
-                <th>Status</th>
-                <th>Prepared By</th>
-                <th className="w-24">Actions</th>
+                <th>Subject</th>
+                <th>Quote Stage</th>
+                <th className="text-right">Grand Total</th>
+                <th>Deal Name</th>
+                <th>Contact Name</th>
+                <th>Account Name</th>
+                <th>Quote Owner</th>
+                <th className="w-20">Actions</th>
               </tr>
             </thead>
             <tbody>
+              {pagination.paginatedData.length === 0 && (
+                <tr><td colSpan={8} className="text-center text-sm text-gray-500 py-10">No quotes found.</td></tr>
+              )}
               {pagination.paginatedData.map(q => (
                 <tr key={q.id}>
                   <td>
-                    <span className="font-mono font-bold text-xs text-brand">{q.quoteNumber}</span>
+                    <button type="button" onClick={() => setViewQuote(q)} className="font-semibold text-xs text-gray-900 hover:text-brand text-left">{q.subject}</button>
                   </td>
-                  <td className="max-w-xs">
-                    <p className="font-semibold text-xs text-gray-900">{q.customer}</p>
-                    <p className="text-2xs text-gray-500 truncate">{q.relatedDeal}</p>
-                  </td>
-                  <td><span className="text-xs text-gray-600">{formatDate(q.issueDate)}</span></td>
-                  <td><span className="text-xs text-gray-600">{formatDate(q.expiryDate)}</span></td>
-                  <td><span className="text-xs text-gray-500">{formatCurrency(q.subtotal)}</span></td>
-                  <td>
-                    <span className="text-xs font-bold text-gray-900">
-                      {formatCurrency(q.total)}
-                    </span>
-                  </td>
-                  <td><StatusBadge status={displayStatus(q)} /></td>
-                  <td><span className="text-xs text-gray-700">{q.preparedBy}</span></td>
+                  <td><span className="text-xs text-gray-700">{q.stage}</span></td>
+                  <td className="text-right"><span className="text-xs text-gray-900 tabular-nums">{sar(q.grandTotal)}</span></td>
+                  <td><span className="text-xs text-gray-700">{q.dealName}</span></td>
+                  <td><span className="text-xs text-gray-700">{q.contactName}</span></td>
+                  <td><span className="text-xs text-gray-700">{q.accountName}</span></td>
+                  <td><span className="text-xs text-gray-700">{q.owner}</span></td>
                   <td>
                     <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => setViewQuote(q)}
-                        className="p-1 text-gray-400 hover:text-brand rounded"
-                        title="View Formal Quotation"
-                      >
+                      <button onClick={() => setViewQuote(q)} className="p-1 text-gray-400 hover:text-brand rounded" title="View quote" aria-label={`View ${q.subject}`}>
                         <Eye size={14} />
                       </button>
-                      <button
-                        onClick={() => setDeleteConfirm(q)}
-                        className="p-1 text-gray-400 hover:text-danger rounded"
-                        title="Delete Quote"
-                      >
+                      <button onClick={() => setDeleteConfirm(q)} className="p-1 text-gray-400 hover:text-danger rounded" title="Delete quote" aria-label={`Delete ${q.subject}`}>
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -315,172 +389,14 @@ export default function Quotations() {
         endIndex={pagination.endIndex}
       />
 
-      {/* Create Quotation Modal */}
-      <Modal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Create Quality Consulting Quotation"
-        size="lg"
-        footer={
-          <>
-            <button className="btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
-            <button type="submit" form="quotations-submit-form" className="btn-primary">Issue Quotation</button>
-          </>
-        }
-      >
-        <form id="quotations-submit-form" onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="quotations-field-1" className="form-label">Quote Number</label>
-              <input id="quotations-field-1" type="text" readOnly className="form-input bg-gray-50 font-mono" value={formData.quoteNumber} />
-            </div>
-            <div>
-              <label htmlFor="quotations-field-2" className="form-label">Client Organization *</label>
-              <input id="quotations-field-2"
-                type="text"
-                required
-                className="form-input"
-                value={formData.customer}
-                onChange={(e) => setFormData({ ...formData, customer: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="quotations-field-3" className="form-label">Related Project / Deal *</label>
-            <input id="quotations-field-3"
-              type="text"
-              required
-              className="form-input"
-              value={formData.relatedDeal}
-              onChange={(e) => setFormData({ ...formData, relatedDeal: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="quotations-field-4" className="form-label">Issue Date</label>
-              <input id="quotations-field-4"
-                type="date"
-                className="form-input"
-                value={formData.issueDate}
-                onChange={(e) => setFormData({ ...formData, issueDate: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="quotations-field-5" className="form-label">Valid Until</label>
-              <input id="quotations-field-5"
-                type="date"
-                className="form-input"
-                value={formData.expiryDate}
-                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="quotations-field-6" className="form-label">Consultant / Author</label>
-              <input id="quotations-field-6"
-                type="text"
-                className="form-input"
-                value={formData.preparedBy}
-                onChange={(e) => setFormData({ ...formData, preparedBy: e.target.value })}
-              />
-            </div>
-          </div>
-
-          {/* Line Items */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="form-label mb-0">Scope Line Items *</label>
-              <button type="button" onClick={handleAddLineItem} className="text-xs text-brand font-semibold hover:underline">
-                + Add Item
-              </button>
-            </div>
-            <div className="space-y-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-2.5 bg-gray-50/50">
-              {formData.lineItems.map((item, idx) => (
-                <div key={item.id || idx} className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-6">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Item description"
-                      className="form-input text-xs"
-                      value={item.description}
-                      onChange={(e) => handleLineItemChange(idx, 'description', e.target.value)}
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <input
-                      type="number"
-                      min="1"
-                      placeholder="Qty"
-                      className="form-input text-xs"
-                      value={item.quantity}
-                      onChange={(e) => handleLineItemChange(idx, 'quantity', e.target.value)}
-                    />
-                  </div>
-                  <div className="col-span-3">
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="Unit Price"
-                      className="form-input text-xs"
-                      value={item.unitPrice}
-                      onChange={(e) => handleLineItemChange(idx, 'unitPrice', e.target.value)}
-                    />
-                  </div>
-                  <div className="col-span-1 text-center">
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveLineItem(idx)}
-                      className="text-gray-400 hover:text-danger"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Pricing Calculation Summary */}
-          <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs">
-            <div>
-              <label htmlFor="quotations-field-7" className="form-label">Discount (%)</label>
-              <input id="quotations-field-7"
-                type="number"
-                min="0"
-                max="100"
-                className="form-input"
-                value={formData.discountPercent}
-                onChange={(e) => setFormData({ ...formData, discountPercent: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="quotations-field-8" className="form-label">Sales Tax (%)</label>
-              <input id="quotations-field-8"
-                type="number"
-                min="0"
-                max="100"
-                className="form-input"
-                value={formData.taxPercent}
-                onChange={(e) => setFormData({ ...formData, taxPercent: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-between items-center text-sm font-bold text-gray-900 pt-2 border-t border-gray-100">
-            <span>Calculated Grand Total:</span>
-            <span className="text-brand text-base">{formatCurrency(grandTotal)}</span>
-          </div>
-        </form>
-      </Modal>
+      <QuoteFormModal form={form} setForm={setForm} onClose={() => setForm(null)} onSave={handleSave} names={names} />
 
       {/* View Printable Quotation Modal */}
       {viewQuote && (
         <Modal
           isOpen={!!viewQuote}
           onClose={() => setViewQuote(null)}
-          title={`Quotation: ${viewQuote.quoteNumber}`}
+          title={`Quote: ${viewQuote.subject}`}
           size="lg"
           footer={
             <div className="flex flex-wrap justify-between w-full items-center gap-2">
@@ -492,7 +408,7 @@ export default function Quotations() {
                     className={st === 'Declined' ? 'btn-outline btn-sm text-danger' : 'btn-outline btn-sm'}
                     onClick={() => handleChangeStatus(viewQuote, st)}
                   >
-                    {st === 'Draft' ? 'Reopen as Draft' : `Mark ${st}`}
+                    {`Mark ${stageForStatus(st)}`}
                   </button>
                 ))}
               </div>
@@ -515,7 +431,8 @@ export default function Quotations() {
               </div>
               <div className="text-right">
                 <span className="font-mono text-base font-bold text-brand block">{viewQuote.quoteNumber}</span>
-                <span className="mt-1 inline-block"><StatusBadge status={displayStatus(viewQuote)} /></span>
+                <span className="mt-1 inline-block"><StatusBadge status={viewQuote.stage} /></span>
+                {displayStatus(viewQuote) === 'Expired' && <span className="block text-2xs text-danger-600 mt-1">Expired</span>}
               </div>
             </div>
 
@@ -523,13 +440,16 @@ export default function Quotations() {
             <div className="grid grid-cols-2 gap-4 text-xs">
               <div>
                 <span className="text-gray-400 block font-semibold uppercase">Proposal For:</span>
-                <p className="font-bold text-gray-800 text-sm mt-0.5">{viewQuote.customer}</p>
-                <p className="text-gray-500">{viewQuote.relatedDeal}</p>
+                <p className="font-bold text-gray-800 text-sm mt-0.5">{viewQuote.accountName}</p>
+                {viewQuote.contactName && <p className="text-gray-500">Attn: {viewQuote.contactName}</p>}
+                {viewQuote.dealName && <p className="text-gray-500">Deal: {viewQuote.dealName}</p>}
+                {viewQuote.billing?.city && <p className="text-gray-500">{[viewQuote.billing.street, viewQuote.billing.city, viewQuote.billing.country].filter(Boolean).join(', ')}</p>}
               </div>
               <div className="text-right">
                 <p><span className="text-gray-400">Issue Date:</span> <strong className="text-gray-800">{formatDate(viewQuote.issueDate)}</strong></p>
-                <p><span className="text-gray-400">Valid Until:</span> <strong className="text-gray-800">{formatDate(viewQuote.expiryDate)}</strong></p>
-                <p><span className="text-gray-400">Author:</span> <strong className="text-gray-800">{viewQuote.preparedBy}</strong></p>
+                <p><span className="text-gray-400">Valid Until:</span> <strong className="text-gray-800">{viewQuote.expiryDate ? formatDate(viewQuote.expiryDate) : '—'}</strong></p>
+                <p><span className="text-gray-400">Quote Owner:</span> <strong className="text-gray-800">{viewQuote.owner}</strong></p>
+                {viewQuote.carrier && <p><span className="text-gray-400">Carrier:</span> <strong className="text-gray-800">{viewQuote.carrier}</strong></p>}
               </div>
             </div>
 
@@ -538,21 +458,39 @@ export default function Quotations() {
               <table className="w-full text-xs">
                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold">
                   <tr>
-                    <th className="p-2.5 text-left">Description</th>
-                    <th className="p-2.5 text-center w-16">Qty</th>
-                    <th className="p-2.5 text-right w-28">Unit Price</th>
-                    <th className="p-2.5 text-right w-28">Total</th>
+                    <th className="p-2.5 text-left">Product</th>
+                    <th className="p-2.5 text-center w-14">Qty</th>
+                    <th className="p-2.5 text-right w-24">List Price</th>
+                    <th className="p-2.5 text-right w-20">Discount</th>
+                    <th className="p-2.5 text-right w-20">Tax</th>
+                    <th className="p-2.5 text-right w-24">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {viewQuote.lineItems?.map((item, idx) => (
-                    <tr key={idx}>
-                      <td className="p-2.5 font-medium text-gray-800">{item.description}</td>
-                      <td className="p-2.5 text-center text-gray-600">{item.quantity}</td>
-                      <td className="p-2.5 text-right text-gray-600">{formatCurrency(item.unitPrice)}</td>
-                      <td className="p-2.5 text-right font-semibold text-gray-900">{formatCurrency(item.total)}</td>
-                    </tr>
-                  ))}
+                  {Array.isArray(viewQuote.items)
+                    ? viewQuote.items.map((item, idx) => {
+                      const a = itemAmounts(item);
+                      return (
+                        <tr key={idx}>
+                          <td className="p-2.5 font-medium text-gray-800">{item.productName}{item.description && <span className="block text-gray-500 font-normal">{item.description}</span>}</td>
+                          <td className="p-2.5 text-center text-gray-600">{item.quantity}</td>
+                          <td className="p-2.5 text-right text-gray-600">{formatCurrency(Number(item.listPrice))}</td>
+                          <td className="p-2.5 text-right text-gray-600">{formatCurrency(a.discount)}</td>
+                          <td className="p-2.5 text-right text-gray-600">{formatCurrency(a.tax)}</td>
+                          <td className="p-2.5 text-right font-semibold text-gray-900">{formatCurrency(a.total)}</td>
+                        </tr>
+                      );
+                    })
+                    : (viewQuote.lineItems || []).map((item, idx) => (
+                      <tr key={idx}>
+                        <td className="p-2.5 font-medium text-gray-800">{item.description}</td>
+                        <td className="p-2.5 text-center text-gray-600">{item.quantity}</td>
+                        <td className="p-2.5 text-right text-gray-600">{formatCurrency(Number(item.unitPrice))}</td>
+                        <td className="p-2.5 text-right text-gray-400">—</td>
+                        <td className="p-2.5 text-right text-gray-400">—</td>
+                        <td className="p-2.5 text-right font-semibold text-gray-900">{formatCurrency(item.total)}</td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>
@@ -561,22 +499,28 @@ export default function Quotations() {
             <div className="flex justify-end text-xs">
               <div className="w-64 space-y-1.5">
                 <div className="flex justify-between text-gray-600">
-                  <span>Subtotal:</span>
-                  <span className="font-semibold">{formatCurrency(viewQuote.subtotal)}</span>
+                  <span>Sub Total:</span>
+                  <span className="font-semibold">{formatCurrency(viewAmounts.subtotal)}</span>
                 </div>
-                {viewQuote.discountPercent > 0 && (
+                {viewAmounts.discount > 0 && (
                   <div className="flex justify-between text-success-600 font-medium">
-                    <span>Discount ({viewQuote.discountPercent}%):</span>
-                    <span>- {formatCurrency((viewQuote.subtotal * viewQuote.discountPercent) / 100)}</span>
+                    <span>Discount{Array.isArray(viewQuote.items) ? '' : ` (${viewQuote.discountPercent}%)`}:</span>
+                    <span>- {formatCurrency(viewAmounts.discount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-gray-600">
-                  <span>Sales Tax ({viewQuote.taxPercent}% of discounted amount):</span>
-                  <span>{formatCurrency(quotationAmounts(viewQuote).tax)}</span>
+                  <span>Tax{Array.isArray(viewQuote.items) ? '' : ` (${viewQuote.taxPercent}% of discounted amount)`}:</span>
+                  <span>{formatCurrency(viewAmounts.tax)}</span>
                 </div>
+                {!!viewAmounts.adjustment && (
+                  <div className="flex justify-between text-gray-600">
+                    <span>Adjustment:</span>
+                    <span>{formatCurrency(viewAmounts.adjustment)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm font-bold text-gray-900 pt-2 border-t border-gray-200">
                   <span>Grand Total:</span>
-                  <span className="text-brand text-base font-black">{formatCurrency(viewQuote.total)}</span>
+                  <span className="text-brand text-base font-black">{formatCurrency(Number(viewQuote.grandTotal))}</span>
                 </div>
               </div>
             </div>
@@ -584,10 +528,10 @@ export default function Quotations() {
             {/* Status history */}
             {viewQuote.history?.length > 0 && (
               <div className="text-2xs text-gray-500">
-                <strong className="block text-gray-700 mb-1">Status history</strong>
+                <strong className="block text-gray-700 mb-1">Stage history</strong>
                 <ul className="space-y-0.5">
                   {viewQuote.history.map((h, i) => (
-                    <li key={i}>{new Date(h.at).toLocaleString()} — {h.status}</li>
+                    <li key={i}>{new Date(h.at).toLocaleString()} — {stageForStatus(h.status)}</li>
                   ))}
                 </ul>
               </div>
@@ -598,9 +542,12 @@ export default function Quotations() {
 
             {/* Terms */}
             <div className="p-3 bg-gray-50 rounded-lg border border-gray-100 text-2xs text-gray-500">
-              <strong className="block text-gray-700 mb-0.5">Commercial Terms:</strong>
-              {viewQuote.notes || 'All audits are conducted according to ISO / IAF 17021 regulations.'}
+              <strong className="block text-gray-700 mb-0.5">Terms and Conditions:</strong>
+              {viewQuote.terms || viewQuote.notes || 'All audits are conducted according to ISO / IAF 17021 regulations.'}
             </div>
+            {viewQuote.description && (
+              <p className="text-xs text-gray-600"><strong className="text-gray-700">Description:</strong> {viewQuote.description}</p>
+            )}
           </div>
         </Modal>
       )}
@@ -611,7 +558,7 @@ export default function Quotations() {
         onClose={() => setDeleteConfirm(null)}
         onConfirm={handleDelete}
         title="Delete Quotation"
-        message={`Are you sure you want to remove quote "${deleteConfirm?.quoteNumber}"?`}
+        message={`Are you sure you want to remove quote "${deleteConfirm?.subject}"?`}
       />
     </div>
   );

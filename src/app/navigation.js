@@ -53,7 +53,7 @@ export const allMainDashboardItems = [
   { path: '/traffic-overview', label: 'Traffic Overview', icon: BarChart3 },
   { path: '/crm', label: 'CRM', icon: Users },
   { path: '/projects', label: 'Project Management', icon: GanttChartSquare },
-  { path: '/sales-analytics', label: 'Website Analytics', icon: TrendingUp },
+  { path: '/sales-analytics', label: 'Sales Analytics', icon: TrendingUp },
 ];
 
 // Section 2: Module Headings and their pages (NO dropdowns below!)
@@ -84,7 +84,7 @@ export const allModuleSections = [
   },
   {
     id: 'sales',
-    title: 'Website Analytics',
+    title: 'Sales Analytics',
     items: [
       { path: '/sales-analytics/leads', label: 'Leads', icon: Target },
       { path: '/sales-analytics/deals', label: 'Deals', icon: DollarSign },

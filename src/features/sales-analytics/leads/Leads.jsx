@@ -234,7 +234,7 @@ export default function Leads() {
         title="Leads"
         subtitle="Manage prospective clients, audit inquiries, and sales qualification opportunities."
         breadcrumbs={[
-          { label: 'Website Analytics', href: '/sales-analytics' },
+          { label: 'Sales Analytics', href: '/sales-analytics' },
           { label: 'Leads' },
         ]}
         actions={

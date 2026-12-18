@@ -190,7 +190,7 @@ export default function Pipeline() {
         title="Pipeline"
         subtitle="Visual Kanban pipeline tracking opportunities across consultation and audit closure stages."
         breadcrumbs={[
-          { label: 'Website Analytics', href: '/sales-analytics' },
+          { label: 'Sales Analytics', href: '/sales-analytics' },
           { label: 'Pipeline' },
         ]}
         actions={

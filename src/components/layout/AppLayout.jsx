@@ -20,7 +20,7 @@ const groupLinks = {
   Main: { label: 'Dashboards', to: '/dashboard' },
   CRM: { label: 'CRM', to: '/crm' },
   'Project Management': { label: 'Project Management', to: '/projects' },
-  'Website Analytics': { label: 'Website Analytics', to: '/sales-analytics' },
+  'Sales Analytics': { label: 'Sales Analytics', to: '/sales-analytics' },
   Team: { label: 'Team', to: '/team/attendance' },
   Workspace: { label: 'Workspace' },
 };

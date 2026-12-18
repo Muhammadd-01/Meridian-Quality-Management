@@ -8,6 +8,7 @@ import Modal from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/Toast';
 import useCollection from '../../hooks/useCollection';
 import useQuickAction from '../../hooks/useQuickAction';
+import { useAuth } from '../../lib/auth';
 import { LEAVE_TYPES } from '../../data/teamData';
 import { generateId } from '../../utils/format';
 import {
@@ -22,6 +23,8 @@ const HOLIDAYS = [
 ];
 
 const STATUS_TONE = { Pending: 'warning', Approved: 'success', Rejected: 'danger' };
+/** Roles that approve or reject leave (and see everyone's requests). */
+const APPROVERS = ['Admin', 'CEO', 'Manager'];
 
 /** Working days in a range (Sundays excluded); a half day counts 0.5. */
 export function leaveDays(from, to, halfDay) {
@@ -37,8 +40,12 @@ const range = (l) => (l.from === l.to ? format(parseISO(l.from), 'd MMM yyyy') :
 export default function Leaves() {
   const addToast = useToast();
   const { members, me, departmentOf } = useTeamMembers();
-  const [requests, setRequests] = useCollection('leaveRequests');
-  const [tab, setTab] = useState('approvals');
+  const { role } = useAuth();
+  const canApprove = APPROVERS.includes(role);
+  const [allRequests, setRequests] = useCollection('leaveRequests');
+  // A withdrawn request is kept (only managers can delete) but no longer shown.
+  const requests = useMemo(() => allRequests.filter(r => r.status !== 'Withdrawn'), [allRequests]);
+  const [tab, setTab] = useState(canApprove ? 'approvals' : 'mine');
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -72,7 +79,7 @@ export default function Leaves() {
     addToast(`${req.member.split(' ')[0]}’s ${req.type.toLowerCase()} leave ${status.toLowerCase()}.`, status === 'Approved' ? 'success' : 'info');
   };
   const cancel = (req) => {
-    setRequests(prev => prev.filter(r => r.id !== req.id));
+    setRequests(prev => prev.map(r => (r.id === req.id ? { ...r, status: 'Withdrawn' } : r)));
     addToast('Leave request withdrawn.', 'info');
   };
 
@@ -170,7 +177,7 @@ export default function Leaves() {
                 value={tab}
                 onChange={setTab}
                 options={[
-                  { value: 'approvals', label: 'Approvals', icon: Inbox, count: pending.length },
+                  ...(canApprove ? [{ value: 'approvals', label: 'Approvals', icon: Inbox, count: pending.length }] : []),
                   { value: 'mine', label: 'My requests' },
                   { value: 'all', label: 'All' },
                 ]}
@@ -203,7 +210,7 @@ export default function Leaves() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {r.department && <DeptChip dept={r.department} className="hidden md:inline-flex" />}
-                      {r.status === 'Pending' && r.member !== me ? (
+                      {r.status === 'Pending' && canApprove && r.member !== me ? (
                         <>
                           <button type="button" onClick={() => decide(r, 'Rejected')} className="btn-outline btn-sm !text-danger !border-danger/30 hover:!bg-danger-50"><X size={14} /> Reject</button>
                           <button type="button" onClick={() => decide(r, 'Approved')} className="btn-primary btn-sm"><Check size={14} /> Approve</button>

@@ -8,7 +8,7 @@
  * Persistence note: collections with a `remote` resource (Companies/Accounts,
  * Contacts, Leads, Deals, Tasks, Follow-ups, Segments, Activities, Calls &
  * Emails, Bulk Email, Call Center log, Quotations, Purchase Orders, Projects, Team, Timesheets,
- * Check-in & Check-out, Working Hours, Daily Tasks, Social Lead Capture, Reminders) are stored in Supabase through the ASP.NET Core API
+ * Check-in & Check-out, Working Hours, Daily Tasks, Social Lead Capture, Reminders, Leaves, Daily Reports, Calendar, Chat) are stored in Supabase through the ASP.NET Core API
  * and only cached in this browser. Every other collection lives in this
  * browser's localStorage and is seeded with demo records on first use.
  */
@@ -412,6 +412,7 @@ export const ENTITIES = {
   calendarEvents: {
     type: 'calendarEvents',
     key: 'meridian-calendar-events',
+    remote: 'calendar-events', // stored in Supabase via the API (/api/calendar-events)
     seed: demo(initialCalendarEvents),
     demoSeed: initialCalendarEvents,
     label: 'Calendar Events',
@@ -465,6 +466,7 @@ export const ENTITIES = {
   leaveRequests: {
     type: 'leaveRequests',
     key: 'meridian-leave-requests',
+    remote: 'leave-requests', // stored in Supabase via the API (/api/leave-requests)
     seed: demo(initialLeaveRequests),
     demoSeed: initialLeaveRequests,
     label: 'Leave Requests',
@@ -541,6 +543,7 @@ export const ENTITIES = {
   dailyReports: {
     type: 'dailyReports',
     key: 'meridian-daily-reports',
+    remote: 'daily-reports', // stored in Supabase via the API (/api/daily-reports)
     seed: demo(initialDailyReports),
     demoSeed: initialDailyReports,
     label: 'Daily Reports',
@@ -572,7 +575,7 @@ export const ENTITIES = {
     demoSeed: initialPurchaseOrders,
     label: 'Purchase Orders',
     singular: 'Purchase Order',
-    module: 'Website Analytics',
+    module: 'Sales Analytics',
     path: '/sales-analytics/purchase-orders',
     title: r => r.poNumber,
     subtitle: r => [r.supplier, r.status].filter(Boolean).join(' · '),
@@ -713,6 +716,36 @@ export const ENTITIES = {
       { key: 'form', label: 'Form' },
       { key: 'status', label: 'Status' },
     ],
+  },
+  chatConversations: {
+    // Chat conversations between CRM users; members are full names.
+    type: 'chatConversations',
+    key: 'meridian-chat-conversations',
+    remote: 'chat-conversations', // stored in Supabase via the API (/api/chat-conversations)
+    seed: [],
+    label: 'Chat Conversations',
+    singular: 'Chat Conversation',
+    module: 'Workspace',
+    path: null, // not a searchable record of its own
+    title: r => r.name || (r.members || []).join(', '),
+    searchFields: [],
+    importable: false,
+    fields: [],
+  },
+  chatMessages: {
+    // Chat messages; each belongs to a conversation (conversationId).
+    type: 'chatMessages',
+    key: 'meridian-chat-messages',
+    remote: 'chat-messages', // stored in Supabase via the API (/api/chat-messages)
+    seed: [],
+    label: 'Chat Messages',
+    singular: 'Chat Message',
+    module: 'Workspace',
+    path: null, // not a searchable record of its own
+    title: r => r.text || '',
+    searchFields: [],
+    importable: false,
+    fields: [],
   },
 };
 

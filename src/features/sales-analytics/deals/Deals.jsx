@@ -170,7 +170,7 @@ export default function Deals() {
         title="Deals"
         subtitle="Manage deal stages, contract probability, weighted sales forecast, and account pipeline."
         breadcrumbs={[
-          { label: 'Website Analytics', href: '/sales-analytics' },
+          { label: 'Sales Analytics', href: '/sales-analytics' },
           { label: 'Deals' },
         ]}
         actions={

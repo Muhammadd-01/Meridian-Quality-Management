@@ -129,3 +129,38 @@ public sealed class WorkSchedulesController(SupabaseRestClient db) : StoredRecor
     protected override string Table => "work_schedules";
     protected override string IdPrefix => "ws";
 }
+
+[Route("api/leave-requests")]
+public sealed class LeaveRequestsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "leave_requests";
+    protected override string IdPrefix => "lv";
+}
+
+[Route("api/daily-reports")]
+public sealed class DailyReportsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "daily_reports";
+    protected override string IdPrefix => "dr";
+}
+
+[Route("api/calendar-events")]
+public sealed class CalendarEventsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "calendar_events";
+    protected override string IdPrefix => "evt";
+}
+
+[Route("api/chat-conversations")]
+public sealed class ChatConversationsController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "chat_conversations";
+    protected override string IdPrefix => "chat";
+}
+
+[Route("api/chat-messages")]
+public sealed class ChatMessagesController(SupabaseRestClient db) : StoredRecordsController(db)
+{
+    protected override string Table => "chat_messages";
+    protected override string IdPrefix => "msg";
+}

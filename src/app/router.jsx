@@ -57,7 +57,7 @@ const CallsEmails = lazy(() => import('../features/crm/calls-emails/CallsEmails'
 const BulkEmail = lazy(() => import('../features/crm/bulk-email/BulkEmail'));
 const CallCenter = lazy(() => import('../features/crm/call-center/CallCenter'));
 
-// Website Analytics Subpages
+// Sales Analytics Subpages
 const Leads = lazy(() => import('../features/sales-analytics/leads/Leads'));
 const Deals = lazy(() => import('../features/sales-analytics/deals/Deals'));
 const Quotations = lazy(() => import('../features/sales-analytics/quotations/Quotations'));
@@ -113,7 +113,7 @@ export default function AppRouter() {
           <Route path="/crm/bulk-email" element={gate('/crm/bulk-email', <BulkEmail />)} />
           <Route path="/crm/call-center" element={gate('/crm/call-center', <CallCenter />)} />
 
-          {/* Website Analytics */}
+          {/* Sales Analytics */}
           <Route path="/sales-analytics" element={gate('/sales-analytics', <SalesAnalytics />)} />
           <Route path="/sales-analytics/leads" element={gate('/sales-analytics/leads', <Leads />)} />
           <Route path="/sales-analytics/deals" element={gate('/sales-analytics/deals', <Deals />)} />

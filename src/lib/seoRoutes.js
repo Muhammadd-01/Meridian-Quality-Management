@@ -24,7 +24,7 @@ export const ROUTE_META = {
   '/projects/tasks': { title: 'Tasks', description: 'Deliverables with priority, progress, logged hours, due dates, subtasks, comments and bulk actions.' },
   '/projects/team': { title: 'Team', description: 'Consultants and auditors with roles, departments, workload, projects and active tasks.' },
   '/projects/timesheets': { title: 'Timesheets', description: 'Hours logged against projects and tasks with approvals and a weekly summary per person.' },
-  '/sales-analytics': { title: 'Website Analytics', description: 'Revenue intelligence: closed-won revenue, quota attainment, win rate, funnel, forecast and renewals.' },
+  '/sales-analytics': { title: 'Sales Analytics', description: 'Revenue intelligence: closed-won revenue, win rate, pipeline, funnel and forecast from your deals.' },
   '/sales-analytics/leads': { title: 'Leads', description: 'Enquiries with rule-based scoring, duplicate detection and one-click conversion to deals.' },
   '/sales-analytics/deals': { title: 'Deals', description: 'Opportunities by stage and probability with weighted forecast and won/lost reasons.' },
   '/sales-analytics/quotations': { title: 'Quotations', description: 'Quotation workflow from draft to accepted or declined, with history, expiry and print/PDF.' },

@@ -101,7 +101,7 @@ export default function LeadCapture() {
     ]);
     setCaptured(prev => prev.map(c => (ids.has(c.id) && c.status === 'New' ? { ...c, status: 'Added to CRM', fresh: false } : c)));
     setSelected(new Set());
-    addToast(`${list.length} lead${list.length > 1 ? 's' : ''} added to Website Analytics → Leads.`, 'success');
+    addToast(`${list.length} lead${list.length > 1 ? 's' : ''} added to Sales Analytics → Leads.`, 'success');
   };
 
   const discard = (id) => {

@@ -90,7 +90,7 @@ export const allModuleSections = [
       { path: '/sales-analytics/deals', label: 'Deals', icon: DollarSign },
       { path: '/sales-analytics/quotations', label: 'Quotations', icon: FileSpreadsheet },
       { path: '/sales-analytics/pipeline', label: 'Pipeline', icon: GitBranch },
-      { path: '/sales-analytics/lead-capture', label: 'Social Lead Capture', icon: Magnet, badge: 'NEW' },
+      // { path: '/sales-analytics/lead-capture', label: 'Social Lead Capture', icon: Magnet, badge: 'NEW' },
       { path: '/sales-analytics/purchase-orders', label: 'Purchase Orders', icon: ShoppingCart },
     ],
   },

@@ -1,0 +1,6 @@
+import{c as p,r as a,j as n,I as c}from"./index-DC5IOZ8v.js";/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const d=p("TrendingDown",[["polyline",{points:"22 17 13.5 8.5 8.5 13.5 2 7",key:"1r2t7k"}],["polyline",{points:"16 17 22 17 22 11",key:"11uiuu"}]]);function x({text:r,className:s=""}){const[i,e]=a.useState(!1),o=a.useId();return n.jsxs("span",{className:`relative inline-flex normal-case tracking-normal ${s}`,children:[n.jsx("span",{role:"button",tabIndex:0,"aria-describedby":o,"aria-label":"More information",onMouseEnter:()=>e(!0),onMouseLeave:()=>e(!1),onFocus:()=>e(!0),onBlur:()=>e(!1),onClick:t=>{t.preventDefault(),t.stopPropagation(),e(l=>!l)},className:"inline-grid place-items-center text-gray-400 hover:text-brand cursor-help rounded-full",children:n.jsx(c,{size:12,"aria-hidden":"true"})}),n.jsx("span",{id:o,role:"tooltip",className:`absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 w-56 whitespace-normal px-2.5 py-2 rounded-lg bg-teal-950 text-paper ring-1 ring-primrose/25 text-[11px] font-normal leading-snug shadow-dropdown z-40 transition-opacity duration-150 ${i?"opacity-100":"opacity-0 pointer-events-none"}`,children:r})]})}export{x as I,d as T};

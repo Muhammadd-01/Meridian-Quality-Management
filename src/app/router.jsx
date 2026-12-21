@@ -62,7 +62,7 @@ const Leads = lazy(() => import('../features/sales-analytics/leads/Leads'));
 const Deals = lazy(() => import('../features/sales-analytics/deals/Deals'));
 const Quotations = lazy(() => import('../features/sales-analytics/quotations/Quotations'));
 const Pipeline = lazy(() => import('../features/sales-analytics/pipeline/Pipeline'));
-const LeadCapture = lazy(() => import('../features/sales-analytics/lead-capture/LeadCapture'));
+// const LeadCapture = lazy(() => import('../features/sales-analytics/lead-capture/LeadCapture'));
 const PurchaseOrders = lazy(() => import('../features/sales-analytics/purchase-orders/PurchaseOrders'));
 
 // Team Pages
@@ -119,7 +119,7 @@ export default function AppRouter() {
           <Route path="/sales-analytics/deals" element={gate('/sales-analytics/deals', <Deals />)} />
           <Route path="/sales-analytics/quotations" element={gate('/sales-analytics/quotations', <Quotations />)} />
           <Route path="/sales-analytics/pipeline" element={gate('/sales-analytics/pipeline', <Pipeline />)} />
-          <Route path="/sales-analytics/lead-capture" element={gate('/sales-analytics/lead-capture', <LeadCapture />)} />
+          {/* <Route path="/sales-analytics/lead-capture" element={gate('/sales-analytics/lead-capture', <LeadCapture />)} /> */}
           <Route path="/sales-analytics/purchase-orders" element={gate('/sales-analytics/purchase-orders', <PurchaseOrders />)} />
 
           {/* Team */}

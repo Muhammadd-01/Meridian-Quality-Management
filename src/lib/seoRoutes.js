@@ -32,7 +32,7 @@ export const ROUTE_META = {
   '/calendar': { title: 'Calendar', description: 'Task deadlines, activities, deal closes, quotation expiry and project milestones in one calendar.' },
   '/crm/bulk-email': { title: 'Bulk Email', description: 'Client groups, filtered mailing lists and bulk email campaigns.' },
   '/crm/call-center': { title: 'Call Center', description: 'Dial any number or contact, run calls with live controls and keep a call log.' },
-  '/sales-analytics/lead-capture': { title: 'Social Lead Capture', description: 'Leads captured from Facebook Lead Ads and LinkedIn Lead Gen Forms, ready to add to the CRM.' },
+  // '/sales-analytics/lead-capture': { title: 'Social Lead Capture', description: 'Leads captured from Facebook Lead Ads and LinkedIn Lead Gen Forms, ready to add to the CRM.' },
   '/sales-analytics/purchase-orders': { title: 'Purchase Orders', description: 'Purchase orders from draft to approval, sending and receipt, with line items and print.' },
   '/team/attendance': { title: 'Check-in / Out', description: 'Team attendance with live check-in, check-out, breaks and weekly history.' },
   '/team/daily-tasks': { title: 'Daily Tasks', description: 'Daily tasks assigned to members and departments, with progress and full history.' },

@@ -32,7 +32,7 @@ export const VISIBLE_PAGES = [
   '/sales-analytics/pipeline',
   '/sales-analytics/quotations',
   '/sales-analytics/purchase-orders',
-  '/sales-analytics/lead-capture',
+  // '/sales-analytics/lead-capture',
   '/projects',
   '/projects/tasks',
   '/projects/team',

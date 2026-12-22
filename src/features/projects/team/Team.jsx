@@ -1,8 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Users, Plus, Pencil, Trash2, Eye, Download, Mail, Phone,
-  Briefcase, CheckSquare, Award, AlertTriangle, Search, Filter,
-  Calendar, ShieldCheck, UserCheck
+  Users, Plus, Pencil, Trash2, Mail, Phone,
+  CheckSquare, ShieldCheck, UserCheck, Building2
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import StatCard from '../../../components/ui/StatCard';
@@ -19,7 +18,16 @@ import DataTransferActions from '../../../components/data-transfer/DataTransferA
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
+import { useAuth } from '../../../lib/auth';
+import { api } from '../../../lib/api';
 import { formatDate, generateId } from '../../../utils/format';
+
+const DEFAULT_DEPARTMENTS = [
+  'Quality Assurance',
+  'Audit & Compliance',
+  'Quality Management',
+  'Process Engineering',
+];
 
 export default function Team() {
   const [team, setTeam] = useCollection('team');
@@ -27,9 +35,40 @@ export default function Team() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [editMember, setEditMember] = useState(null);
-  const [viewMember, setViewMember] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const addToast = useToast();
+  const { can } = useAuth();
+  const canManageMembers = can('records.delete');
+  const canListUsers = can('users.view');
+  const [appEmployees, setAppEmployees] = useState([]);
+
+  useEffect(() => {
+    if (!canListUsers) return undefined;
+    let live = true;
+    api.get('/users')
+      .then(list => {
+        if (!live || !Array.isArray(list)) return;
+        const active = list
+          .filter(u => u.status !== 'Inactive' && u.isActive !== false && (u.fullName || '').trim())
+          .sort((a, b) => a.fullName.localeCompare(b.fullName));
+        setAppEmployees(active);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [canListUsers]);
+
+  const departments = useMemo(() => {
+    const extra = team.map(m => m.department).filter(d => d && !DEFAULT_DEPARTMENTS.includes(d));
+    return [...DEFAULT_DEPARTMENTS, ...new Set(extra)];
+  }, [team]);
+
+  const departmentTeams = useMemo(() => {
+    return departments.map(dept => {
+      const members = team.filter(m => m.department === dept);
+      const activeCount = members.filter(m => m.status === 'Active').length;
+      return { name: dept, members, activeCount };
+    });
+  }, [team, departments]);
 
   // Search
   const { query, setQuery, filtered: searchFiltered } = useSearch(team, ['name', 'role', 'department', 'email']);
@@ -57,20 +96,23 @@ export default function Team() {
     activeTasks: 4,
     workload: 65,
     status: 'Active',
+    coMembers: [],
   });
 
   const handleOpenAdd = () => {
+    if (!canManageMembers) return;
     setEditMember(null);
     setFormData({
       name: '',
-      role: 'Quality Assurance Auditor',
+      role: '',
       department: 'Quality Assurance',
       email: '',
-      phone: '+92 300 0000000',
+      phone: '',
       assignedProjects: 1,
       activeTasks: 2,
       workload: 50,
       status: 'Active',
+      coMembers: [],
     });
     setModalOpen(true);
   };
@@ -80,12 +122,39 @@ export default function Team() {
 
   const handleOpenEdit = (m) => {
     setEditMember(m);
-    setFormData({ ...m });
+    setFormData({
+      ...m,
+      coMembers: Array.isArray(m.coMembers) ? m.coMembers : [],
+    });
     setModalOpen(true);
+  };
+
+  const handleSelectEmployee = (selectedName) => {
+    const matched = appEmployees.find(u => u.fullName === selectedName);
+    setFormData(prev => ({
+      ...prev,
+      name: selectedName,
+      role: matched?.jobTitle || prev.role,
+      email: matched?.email || prev.email,
+      phone: matched?.phone || prev.phone,
+      coMembers: (prev.coMembers || []).filter(n => n !== selectedName),
+    }));
+  };
+
+  const toggleCoMember = (memberName) => {
+    setFormData(prev => {
+      const current = Array.isArray(prev.coMembers) ? prev.coMembers : [];
+      const exists = current.includes(memberName);
+      return {
+        ...prev,
+        coMembers: exists ? current.filter(n => n !== memberName) : [...current, memberName],
+      };
+    });
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!editMember && !canManageMembers) return;
     const initials = formData.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'TM';
 
     if (editMember) {
@@ -121,7 +190,7 @@ export default function Team() {
   };
 
   const handleDelete = () => {
-    if (!deleteConfirm) return;
+    if (!canManageMembers || !deleteConfirm) return;
     setTeam(prev => prev.filter(m => m.id !== deleteConfirm.id));
     addToast(`Team member "${deleteConfirm.name}" removed.`, 'success');
     setDeleteConfirm(null);
@@ -143,10 +212,12 @@ export default function Team() {
         ]}
         actions={
           <div className="flex items-center gap-2">
-            <DataTransferActions entityType="team" records={team} setRecords={setTeam} filtered={filteredTeam} />
-            <button onClick={handleOpenAdd} className="btn-primary">
-              <Plus size={16} /> Add Team Member
-            </button>
+            <DataTransferActions entityType="team" records={team} setRecords={setTeam} filtered={filteredTeam} exportOnly={!canManageMembers} />
+            {canManageMembers && (
+              <button onClick={handleOpenAdd} className="btn-primary">
+                <Plus size={16} /> Add Team Member
+              </button>
+            )}
           </div>
         }
       />
@@ -183,6 +254,69 @@ export default function Team() {
         />
       </div>
 
+      {/* Teams by Department */}
+      <div className="mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Building2 size={17} className="text-brand" />
+            <h2 className="text-sm font-bold text-gray-900">Teams by Department</h2>
+          </div>
+          {departmentFilter !== 'All' && (
+            <button
+              type="button"
+              onClick={() => setDepartmentFilter('All')}
+              className="text-xs font-medium text-brand hover:underline"
+            >
+              Show all departments
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {departmentTeams.map(dept => {
+            const isSelected = departmentFilter === dept.name;
+            return (
+              <button
+                key={dept.name}
+                type="button"
+                onClick={() => setDepartmentFilter(isSelected ? 'All' : dept.name)}
+                className={`card p-4 text-left transition-all duration-150 hover:shadow-card-hover ${
+                  isSelected ? 'ring-2 ring-brand border-brand' : ''
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-gray-900">{dept.name}</h3>
+                    <p className="text-2xs text-gray-500 mt-0.5">
+                      {dept.members.length} {dept.members.length === 1 ? 'member' : 'members'} · {dept.activeCount} active
+                    </p>
+                  </div>
+                </div>
+                {dept.members.length === 0 ? (
+                  <p className="text-xs text-gray-400 italic">No members assigned</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {dept.members.map(member => (
+                      <li key={member.id} className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-2xs font-bold shrink-0 ${member.color || 'bg-primary text-primary-ink'}`}>
+                            {member.avatar || 'TM'}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-medium text-gray-800 truncate">{member.name}</p>
+                            <p className="text-2xs text-gray-400 truncate">{member.role}</p>
+                          </div>
+                        </div>
+                        <StatusBadge status={member.status} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Filters and Search */}
       <div className="card p-4 mb-6">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -199,10 +333,7 @@ export default function Team() {
               onChange={setDepartmentFilter}
               options={[
                 { value: 'All', label: 'All Departments' },
-                { value: 'Quality Assurance', label: 'Quality Assurance' },
-                { value: 'Audit & Compliance', label: 'Audit & Compliance' },
-                { value: 'Quality Management', label: 'Quality Management' },
-                { value: 'Process Engineering', label: 'Process Engineering' },
+                ...departments.map(d => ({ value: d, label: d })),
               ]}
             />
             <FilterDropdown
@@ -282,6 +413,19 @@ export default function Team() {
                     <span className="text-sm font-bold text-brand">{member.activeTasks} Tasks</span>
                   </div>
                 </div>
+
+                {Array.isArray(member.coMembers) && member.coMembers.length > 0 && (
+                  <div className="mt-3 pt-3 border-t border-gray-100">
+                    <span className="text-2xs text-gray-400 uppercase tracking-wide block mb-1.5">Co-Team Members</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {member.coMembers.map(name => (
+                        <span key={name} className="badge-secondary text-2xs font-medium">
+                          {name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Card Footer */}
@@ -297,13 +441,15 @@ export default function Team() {
                   >
                     <Pencil size={15} />
                   </button>
-                  <button
-                    onClick={() => setDeleteConfirm(member)}
-                    className="p-1.5 text-gray-500 hover:text-danger hover:bg-gray-100 rounded-lg transition-colors"
-                    title="Remove Member"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  {canManageMembers && (
+                    <button
+                      onClick={() => setDeleteConfirm(member)}
+                      className="p-1.5 text-gray-500 hover:text-danger hover:bg-gray-100 rounded-lg transition-colors"
+                      title="Remove Member"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -338,23 +484,31 @@ export default function Team() {
       >
         <form id="team-submit-form" onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="team-field-1" className="form-label">Full Name *</label>
-            <input id="team-field-1"
-              type="text"
+            <label htmlFor="team-field-1" className="form-label">Employee *</label>
+            <select
+              id="team-field-1"
               required
-              className="form-input"
+              className="form-select"
               value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="e.g. Dr. Kamran Hussain"
-            />
+              onChange={(e) => handleSelectEmployee(e.target.value)}
+            >
+              <option value="">Select an employee...</option>
+              {formData.name && !appEmployees.some(u => u.fullName === formData.name) && (
+                <option value={formData.name}>{formData.name}</option>
+              )}
+              {appEmployees.map(u => (
+                <option key={u.id || u.email || u.fullName} value={u.fullName}>
+                  {u.fullName}{u.jobTitle ? ` — ${u.jobTitle}` : ''}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="team-field-2" className="form-label">Role Title *</label>
+              <label htmlFor="team-field-2" className="form-label">Role Title</label>
               <input id="team-field-2"
                 type="text"
-                required
                 className="form-input"
                 value={formData.role}
                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
@@ -378,10 +532,9 @@ export default function Team() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="team-field-4" className="form-label">Email Address *</label>
+              <label htmlFor="team-field-4" className="form-label">Email Address</label>
               <input id="team-field-4"
                 type="email"
-                required
                 className="form-input"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -397,6 +550,47 @@ export default function Team() {
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                 placeholder="+92 300 1234567"
               />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <span className="form-label mb-0">Co-Team Members <span className="text-gray-400 font-normal">(Optional)</span></span>
+              {(formData.coMembers || []).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFormData(prev => ({ ...prev, coMembers: [] }))}
+                  className="text-2xs text-brand hover:underline"
+                >
+                  Clear ({formData.coMembers.length})
+                </button>
+              )}
+            </div>
+            <div className="border border-gray-200 rounded-lg max-h-32 overflow-y-auto p-2 space-y-1 bg-gray-50/40">
+              {appEmployees.filter(u => u.fullName !== formData.name).length === 0 ? (
+                <p className="text-xs text-gray-400 py-1 px-1">No other employees available</p>
+              ) : (
+                appEmployees
+                  .filter(u => u.fullName !== formData.name)
+                  .map(u => {
+                    const checked = (formData.coMembers || []).includes(u.fullName);
+                    return (
+                      <label
+                        key={u.id || u.email || u.fullName}
+                        className="flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-100 cursor-pointer text-xs text-gray-700"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCoMember(u.fullName)}
+                          className="rounded border-gray-300 text-brand focus:ring-brand"
+                        />
+                        <span className="font-medium truncate">{u.fullName}</span>
+                        {u.jobTitle && <span className="text-2xs text-gray-400 truncate">({u.jobTitle})</span>}
+                      </label>
+                    );
+                  })
+              )}
             </div>
           </div>
 
@@ -449,13 +643,15 @@ export default function Team() {
       </Modal>
 
       {/* Delete Confirmation */}
-      <ConfirmDialog
-        isOpen={!!deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
-        onConfirm={handleDelete}
-        title="Remove Team Member"
-        message={`Are you sure you want to remove ${deleteConfirm?.name} from active staff?`}
-      />
+      {canManageMembers && (
+        <ConfirmDialog
+          isOpen={!!deleteConfirm}
+          onClose={() => setDeleteConfirm(null)}
+          onConfirm={handleDelete}
+          title="Remove Team Member"
+          message={`Are you sure you want to remove ${deleteConfirm?.name} from active staff?`}
+        />
+      )}
     </div>
   );
 }

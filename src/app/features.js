@@ -18,6 +18,7 @@ export const FOCUSED_CRM = true;
 /** Visible pages, in sidebar order. */
 export const VISIBLE_PAGES = [
   '/dashboard',
+  '/crm',
   '/sales-analytics',
   '/sales-analytics/leads',
   '/sales-analytics/deals',
@@ -45,6 +46,8 @@ export const VISIBLE_PAGES = [
   '/team/daily-reports',
   '/calendar',
   '/chat',
+  '/reports',
+  '/audit-log',
   '/users',
   '/settings',
 ];

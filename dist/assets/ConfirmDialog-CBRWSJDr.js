@@ -1,0 +1,6 @@
+import{c as l,j as e,g as d}from"./index-Doiqme1t.js";import{M as m}from"./Modal-DLbSGL50.js";/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const o=l("CircleHelp",[["circle",{cx:"12",cy:"12",r:"10",key:"1mglay"}],["path",{d:"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3",key:"1u773s"}],["path",{d:"M12 17h.01",key:"p32p05"}]]);function p({isOpen:a,onClose:s,onConfirm:n,title:t="Confirm Action",message:c="Are you sure?",confirmLabel:i="Delete",variant:r="danger"}){return e.jsx(m,{isOpen:a,onClose:s,title:t,size:"sm",footer:e.jsxs(e.Fragment,{children:[e.jsx("button",{className:"btn-secondary",onClick:s,children:"Cancel"}),e.jsx("button",{className:r==="danger"?"btn-danger":"btn-primary",onClick:n,children:i})]}),children:e.jsxs("div",{className:"flex items-start gap-3",children:[e.jsx("div",{className:`grid place-items-center w-10 h-10 rounded-full shrink-0 ${r==="danger"?"bg-danger-50":"bg-primary-100"}`,children:r==="danger"?e.jsx(d,{size:20,className:"text-danger"}):e.jsx(o,{size:20,className:"text-brand"})}),e.jsx("p",{className:"text-sm text-gray-600 pt-2",children:c})]})})}export{p as C};

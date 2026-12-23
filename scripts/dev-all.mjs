@@ -3,6 +3,8 @@
  * service (127.0.0.1:5090) and the web app (Vite) together — this is what
  * `npm run dev` runs. Ctrl+C stops them all.
  *
+ * - The website starts once the API answers, so its first requests don't fail with proxy
+ *   errors while the API is still being compiled.
  * - If the API is already running (e.g. in another terminal), it is reused.
  * - If the API stops, the website keeps running and a clear message is printed;
  *   the site then shows "service isn't available" until the API is back.
@@ -38,6 +40,7 @@ function start(name, command, args, { critical }) {
     }
   });
   procs.push(child);
+  return child;
 }
 
 let stopping = false;
@@ -73,10 +76,25 @@ async function apiAlreadyRunning() {
   }
 }
 
+/** Waits until the API answers; gives up when it stops or takes longer than two minutes. */
+async function waitForApi(child) {
+  console.log('[api] Starting. The website opens when the API is ready (the first start can take a minute)…');
+  const deadline = Date.now() + 120_000;
+  while (!stopping && child.exitCode === null && Date.now() < deadline) {
+    if (await apiAlreadyRunning()) {
+      console.log('[api] Ready.');
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  if (!stopping) console.log('[api] Not ready. Starting the website anyway; see the [api] messages above.');
+}
+
+let api = null;
 if (await apiAlreadyRunning()) {
   console.log('[api] Already running on http://localhost:5080, reusing it.');
 } else {
-  start('api', 'dotnet', ['run', '--project', 'backend/Meridian.Api', '--launch-profile', 'http'], { critical: false });
+  api = start('api', 'dotnet', ['run', '--project', 'backend/Meridian.Api', '--launch-profile', 'http'], { critical: false });
 }
 // WhatsApp link service (QR linking in Settings); installs its packages the first time.
 if (await isUp('http://127.0.0.1:5090/health')) {
@@ -86,4 +104,5 @@ if (await isUp('http://127.0.0.1:5090/health')) {
   const install = existsSync('whatsapp-service/node_modules') ? '' : 'npm install --prefix whatsapp-service --no-audit --no-fund && ';
   start('whatsapp', isWindows ? `${install}node whatsapp-service/server.mjs` : 'sh', isWindows ? [] : ['-c', `${install}node whatsapp-service/server.mjs`], { critical: false });
 }
-start('web', 'npx', ['vite', ...process.argv.slice(2)], { critical: true });
+if (api) await waitForApi(api);
+if (!stopping) start('web', 'npx', ['vite', ...process.argv.slice(2)], { critical: true });

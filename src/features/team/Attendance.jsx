@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { format, subDays, isSunday, parseISO } from 'date-fns';
 import {
   LogIn, LogOut, Coffee, Play, Users, Clock, AlarmClock, Plane, Building2, Home, MapPin, TimerReset, Sparkles,
@@ -9,6 +9,7 @@ import { useToast } from '../../components/ui/Toast';
 import useCollection from '../../hooks/useCollection';
 import { generateId } from '../../utils/format';
 import { useAuth } from '../../lib/auth';
+import { api } from '../../lib/api';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { SuggestInput, useUserNames } from '../sales-analytics/deals/DealFormModal';
 import {
@@ -19,7 +20,46 @@ import {
 const LATE_AFTER = '09:15';
 const TARGET_MIN = 8 * 60;
 const SETS_HOURS = ['Admin', 'CEO', 'Manager'];
-const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+// Names are compared without regard to capitals or extra spaces.
+const nameKey = (name) => (name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const sameName = (a, b) => nameKey(a) === nameKey(b);
+
+/**
+ * A person's check-in for one day. A saved check-in carries the user id of whoever
+ * made it, so it is matched by that id (a check-in typed under someone else's name
+ * never counts as theirs); one not saved yet has no id and is matched by name.
+ * `idOf(name)` gives a user's id, or null when they have no account.
+ */
+export function recordFor(records, name, dateKey, idOf) {
+  const id = idOf(name);
+  return records.find(r => r.date === dateKey
+    && (r.createdBy ? !!id && r.createdBy === id : sameName(r.member, name)));
+}
+
+/** Name → user id for the people this user may list (Admin, CEO, Manager), plus themselves. */
+function useUserIds() {
+  const { user, can } = useAuth();
+  const [users, setUsers] = useState([]);
+  const canList = can('users.view');
+  useEffect(() => {
+    if (!canList) return undefined;
+    let live = true;
+    api.get('/users')
+      .then(list => { if (live && Array.isArray(list)) setUsers(list); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [canList]);
+  return useMemo(() => {
+    const ids = new Map();
+    // Active accounts first, so a deactivated namesake never takes their place.
+    [...users].sort((a, b) => Number(b.isActive !== false) - Number(a.isActive !== false)).forEach(u => {
+      const key = nameKey(u.fullName);
+      if (key && u.id && !ids.has(key)) ids.set(key, u.id);
+    });
+    if (user?.id && user?.fullName) ids.set(nameKey(user.fullName), user.id);
+    return (name) => ids.get(nameKey(name)) || null;
+  }, [users, user?.id, user?.fullName]);
+}
 const MODES = [
   { id: 'Office', icon: Building2 },
   { id: 'Remote', icon: Home },
@@ -55,6 +95,7 @@ export default function Attendance() {
   const [mode, setMode] = useState('Office');
   const [dept, setDept] = useState('all');
   const { role, user } = useAuth();
+  const idOf = useUserIds();
   const canSetHours = SETS_HOURS.includes(role);
   const userNames = useUserNames();
   const [schedules, setSchedules] = useCollection('workSchedules');
@@ -73,14 +114,15 @@ export default function Attendance() {
   };
 
   const todayKey = format(now, 'yyyy-MM-dd');
-  const mine = records.find(r => r.member === me && r.date === todayKey);
+  const mine = records.find(r => r.date === todayKey
+    && (r.createdBy ? r.createdBy === user?.id : sameName(r.member, me)));
   const onBreak = !!mine?.breaks?.some(b => !b.end);
   const worked = workedMinutes(mine, now);
   const myShift = shiftFor(me);
   const myTarget = shiftMinutes(myShift);
 
   const onLeaveToday = useMemo(() => new Set(
-    leaves.filter(l => l.status === 'Approved' && l.type !== 'Work from home' && l.from <= todayKey && l.to >= todayKey).map(l => l.member),
+    leaves.filter(l => l.status === 'Approved' && l.type !== 'Work from home' && l.from <= todayKey && l.to >= todayKey).map(l => nameKey(l.member)),
   ), [leaves, todayKey]);
 
   const updateMine = (fn) => setRecords(prev => prev.map(r => (r.id === mine.id ? fn(r) : r)));
@@ -112,9 +154,9 @@ export default function Attendance() {
 
   // ── Today's roster ──
   const roster = members.map(m => {
-    const rec = records.find(r => r.member === m.name && r.date === todayKey);
+    const rec = recordFor(records, m.name, todayKey, idOf);
     let state = 'absent';
-    if (onLeaveToday.has(m.name)) state = 'leave';
+    if (onLeaveToday.has(nameKey(m.name))) state = 'leave';
     if (rec) state = rec.checkOut ? 'out' : 'in';
     return { ...m, rec, state, shift: shiftFor(m.name), late: isLate(rec, m.name), early: leftEarly(rec, m.name), minutes: workedMinutes(rec, now) };
   });
@@ -368,8 +410,8 @@ export default function Attendance() {
                     <td className="pr-3 py-1"><span className="flex items-center gap-2"><MemberAvatar name={m.name} size="xs" /><span className="text-xs font-medium text-gray-700 truncate max-w-[110px]">{m.name.split(' ').slice(0, 2).join(' ')}</span></span></td>
                     {days.map(d => {
                       const key = format(d, 'yyyy-MM-dd');
-                      const rec = records.find(r => r.member === m.name && r.date === key);
-                      const lv = leaves.some(l => l.member === m.name && l.status === 'Approved' && l.from <= key && l.to >= key);
+                      const rec = recordFor(records, m.name, key, idOf);
+                      const lv = leaves.some(l => sameName(l.member, m.name) && l.status === 'Approved' && l.from <= key && l.to >= key);
                       const live = rec && !rec.checkOut && key === todayKey;
                       const cls = rec ? (live ? 'bg-teal-500 animate-pulse' : isLate(rec, m.name) ? 'bg-accent' : 'bg-teal-800') : lv ? 'bg-primrose' : 'bg-gray-100';
                       const tip = rec ? `${to12(rec.checkIn)} → ${rec.checkOut ? to12(rec.checkOut) : 'now'} · ${fmtDur(workedMinutes(rec, now))}` : lv ? 'On leave' : 'No record';

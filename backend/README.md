@@ -54,6 +54,8 @@ boundary: signed-in users share one CRM workspace; anonymous callers get nothing
    <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
    <p>If you didn't ask for this, you can ignore this email.</p>
    ```
+   **Check-ins for managers** — run [`../supabase/attendance-team-view.sql`](../supabase/attendance-team-view.sql)
+   so Admin, CEO and Manager see everyone's check-ins on the Check-in & Check-out page.
    **Shared records and chat** — after the scripts that create the other tables
    (`users-update.sql`, `record-ownership.sql`, `tasks-followups.sql`, `more-private-tables.sql`,
    `team-pages.sql`, `reminders.sql`, `work-schedules.sql`, `leaves-reports-calendar-chat.sql`), run

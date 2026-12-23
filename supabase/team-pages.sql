@@ -71,4 +71,13 @@ $$;
 
 -- Sharing daily tasks with their assignee is set up by share-with-assignee.sql.
 
+-- Check-in & Check-out: Admin, CEO and Manager also see everyone's check-ins
+-- (same as attendance-team-view.sql). Each user still checks in only for themselves.
+drop policy if exists "attendance_select_own" on public.attendance;
+drop policy if exists "attendance_select_own_or_managers" on public.attendance;
+create policy "attendance_select_own_or_managers" on public.attendance
+  for select to authenticated
+  using (public.app_role() is not null
+         and (created_by = auth.uid() or public.app_role() in ('Admin', 'CEO', 'Manager')));
+
 notify pgrst, 'reload schema';

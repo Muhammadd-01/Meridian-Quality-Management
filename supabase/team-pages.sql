@@ -2,7 +2,7 @@
 -- Meridian CRM — tables for Projects, Team, Timesheets, Check-in & Check-out,
 -- Daily Tasks and Social Lead Capture
 --
--- Run AFTER record-ownership.sql and share-with-assignee.sql:
+-- Run AFTER record-ownership.sql, then run share-with-assignee.sql (again):
 -- Supabase dashboard → SQL Editor → New query → paste → Run. Safe to re-run.
 --
 -- Every field of these records is kept in the extra column. Same rules as
@@ -15,8 +15,8 @@
 --   | Delete a record            | only its creator, and only Admin, CEO or Manager |
 --   | Create a record            | any active user; it belongs to them              |
 --
--- Daily Tasks are also shared with the person they are assigned to (matched
--- by full name, like Tasks): the assignee can see and update the task.
+-- Daily Tasks are also shared with the person they are assigned to (by
+-- user id, see share-with-assignee.sql): the assignee can see and update the task.
 -- ============================================================================
 
 do $$
@@ -69,25 +69,6 @@ begin
 end;
 $$;
 
--- Daily Tasks: the assignee can also see and update the task.
--- app_user_name() is from share-with-assignee.sql.
-drop policy if exists "daily_tasks_select_own" on public.daily_tasks;
-drop policy if exists "daily_tasks_update_own" on public.daily_tasks;
-drop policy if exists "daily_tasks_select_own_or_assigned" on public.daily_tasks;
-drop policy if exists "daily_tasks_update_own_or_assigned" on public.daily_tasks;
-
-create policy "daily_tasks_select_own_or_assigned" on public.daily_tasks
-  for select to authenticated
-  using (public.app_role() is not null
-         and (created_by = auth.uid()
-              or lower(trim(extra->>'assignee')) = public.app_user_name()));
-
-create policy "daily_tasks_update_own_or_assigned" on public.daily_tasks
-  for update to authenticated
-  using (public.app_role() is not null
-         and (created_by = auth.uid()
-              or lower(trim(extra->>'assignee')) = public.app_user_name()))
-  with check (created_by = auth.uid()
-              or lower(trim(extra->>'assignee')) = public.app_user_name());
+-- Sharing daily tasks with their assignee is set up by share-with-assignee.sql.
 
 notify pgrst, 'reload schema';

@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Meridian CRM — table for Working Hours (Check-in & Check-out)
 --
--- Run AFTER record-ownership.sql and share-with-assignee.sql:
+-- Run AFTER record-ownership.sql, then run share-with-assignee.sql (again):
 -- Supabase dashboard → SQL Editor → New query → paste → Run. Safe to re-run.
 --
 -- A Manager, CEO or Admin sets each user's check-in and check-out time. Every
@@ -61,20 +61,12 @@ begin
 end;
 $$;
 
--- Working hours: only Admin, CEO or Manager can set or change them; the user
--- they are for can see them. app_user_name() is from share-with-assignee.sql.
-drop policy if exists "work_schedules_select_own" on public.work_schedules;
+-- Working hours: only Admin, CEO or Manager can set or change them. The
+-- user they are for can see them once share-with-assignee.sql has been run.
 drop policy if exists "work_schedules_insert_own" on public.work_schedules;
 drop policy if exists "work_schedules_update_own" on public.work_schedules;
-drop policy if exists "work_schedules_select_own_or_member" on public.work_schedules;
 drop policy if exists "work_schedules_insert_managers" on public.work_schedules;
 drop policy if exists "work_schedules_update_managers" on public.work_schedules;
-
-create policy "work_schedules_select_own_or_member" on public.work_schedules
-  for select to authenticated
-  using (public.app_role() is not null
-         and (created_by = auth.uid()
-              or lower(trim(extra->>'member')) = public.app_user_name()));
 
 create policy "work_schedules_insert_managers" on public.work_schedules
   for insert to authenticated

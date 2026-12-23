@@ -13,8 +13,8 @@
 --   | Delete a record            | only its creator, and only Admin, CEO or Manager |
 --   | Create a record            | any active user; it belongs to them              |
 --
--- "Assigned To" on a task and "Owner" on a follow-up are labels only: they do
--- not share the record with that person.
+-- Then run share-with-assignee.sql (again): it shares a task with its assignee
+-- and a follow-up with its owner. Until then those names are labels only.
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------

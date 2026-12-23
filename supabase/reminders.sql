@@ -1,12 +1,12 @@
 -- ============================================================================
 -- Meridian CRM — table for Reminders (with checklists)
 --
--- Run AFTER record-ownership.sql and share-with-assignee.sql:
+-- Run AFTER record-ownership.sql, then run share-with-assignee.sql (again):
 -- Supabase dashboard → SQL Editor → New query → paste → Run. Safe to re-run.
 --
 -- Every field of a reminder is kept in the extra column. A reminder is seen
--- only by the user who created it and by the person it is for (matched by
--- full name, like Tasks). Delete: only its creator, and only Admin, CEO or
+-- only by the user who created it and by the person it is for (by user id,
+-- see share-with-assignee.sql). Delete: only its creator, and only Admin, CEO or
 -- Manager — same as every other table.
 -- ============================================================================
 
@@ -59,26 +59,6 @@ begin
 end;
 $$;
 
--- Reminders: the person a reminder is for can also see and update it
--- (so it can ring for them, be snoozed and completed).
--- app_user_name() is from share-with-assignee.sql.
-drop policy if exists "reminders_select_own" on public.reminders;
-drop policy if exists "reminders_update_own" on public.reminders;
-drop policy if exists "reminders_select_own_or_assigned" on public.reminders;
-drop policy if exists "reminders_update_own_or_assigned" on public.reminders;
-
-create policy "reminders_select_own_or_assigned" on public.reminders
-  for select to authenticated
-  using (public.app_role() is not null
-         and (created_by = auth.uid()
-              or lower(trim(extra->>'assignee')) = public.app_user_name()));
-
-create policy "reminders_update_own_or_assigned" on public.reminders
-  for update to authenticated
-  using (public.app_role() is not null
-         and (created_by = auth.uid()
-              or lower(trim(extra->>'assignee')) = public.app_user_name()))
-  with check (created_by = auth.uid()
-              or lower(trim(extra->>'assignee')) = public.app_user_name());
+-- Sharing with the person a reminder is for is set up by share-with-assignee.sql.
 
 notify pgrst, 'reload schema';

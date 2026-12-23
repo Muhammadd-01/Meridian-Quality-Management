@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Meridian CRM — tables for Leaves, Daily Reports, Calendar and Chat
 --
--- Run AFTER record-ownership.sql and share-with-assignee.sql:
+-- Run AFTER record-ownership.sql, then run share-with-assignee.sql (again):
 -- Supabase dashboard → SQL Editor → New query → paste → Run. Safe to re-run.
 --
 -- Every field is kept in the extra column. Who can do what:
@@ -13,8 +13,8 @@
 --   Calendar events
 --     * see and edit: only the user who created it
 --   Chat
---     * a conversation and its messages: only its members (matched by full
---       name in extra->'members', like Tasks) and the user who started it
+--     * a conversation and its messages: only its members (by user id,
+--       see share-with-assignee.sql) and the user who started it
 --     * a message can be sent only into a conversation you are in, and
 --       edited (deleted for everyone) only by its sender
 --   Deleting any record: only its creator, and only Admin, CEO or Manager.
@@ -123,37 +123,7 @@ create trigger leave_requests_guard_decision before insert or update on public.l
 -- ---------------------------------------------------------------------------
 -- Chat: members only
 -- ---------------------------------------------------------------------------
-create or replace function public.is_chat_member(members jsonb)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select exists (
-    select 1 from jsonb_array_elements_text(coalesce(members, '[]'::jsonb)) m
-    where lower(trim(m)) = public.app_user_name()
-  )
-$$;
-
-revoke execute on function public.is_chat_member(jsonb) from public, anon;
-grant execute on function public.is_chat_member(jsonb) to authenticated;
-
-drop policy if exists "chat_conversations_select_own" on public.chat_conversations;
-drop policy if exists "chat_conversations_insert_own" on public.chat_conversations;
-drop policy if exists "chat_conversations_select_members" on public.chat_conversations;
-drop policy if exists "chat_conversations_insert_member" on public.chat_conversations;
-
-create policy "chat_conversations_select_members" on public.chat_conversations
-  for select to authenticated
-  using (public.app_role() is not null
-         and (created_by = auth.uid() or public.is_chat_member(extra->'members')));
-
--- You can only start a conversation you are a member of.
-create policy "chat_conversations_insert_member" on public.chat_conversations
-  for insert to authenticated
-  with check (public.app_role() is not null and created_by = auth.uid()
-              and public.is_chat_member(extra->'members'));
+-- Conversations are shared with their members by share-with-assignee.sql.
 
 drop policy if exists "chat_messages_select_own" on public.chat_messages;
 drop policy if exists "chat_messages_insert_own" on public.chat_messages;

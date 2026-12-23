@@ -54,6 +54,13 @@ boundary: signed-in users share one CRM workspace; anonymous callers get nothing
    <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
    <p>If you didn't ask for this, you can ignore this email.</p>
    ```
+   **Shared records and chat** — after the scripts that create the other tables
+   (`users-update.sql`, `record-ownership.sql`, `tasks-followups.sql`, `more-private-tables.sql`,
+   `team-pages.sql`, `reminders.sql`, `work-schedules.sql`, `leaves-reports-calendar-chat.sql`), run
+   [`../supabase/share-with-assignee.sql`](../supabase/share-with-assignee.sql) **last**. It shares tasks,
+   follow-ups, daily tasks, reminders, working hours and chats with the people they are for, by user id.
+   Names are only looked up when a record is assigned, so renaming yourself never opens anyone's
+   records, and two active users cannot have the same name.
 6. *(Optional, demos only)* **Load dummy data + demo login** —
    [`../supabase/seed.sql`](../supabase/seed.sql). To take the dummy rows out again, run
    [`../supabase/remove-dummy-data.sql`](../supabase/remove-dummy-data.sql) (your own records are kept).

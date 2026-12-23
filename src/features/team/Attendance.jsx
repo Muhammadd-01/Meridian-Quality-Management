@@ -20,6 +20,8 @@ import {
 const LATE_AFTER = '09:15';
 const TARGET_MIN = 8 * 60;
 const SETS_HOURS = ['Admin', 'CEO', 'Manager'];
+// Department shown for CRM users who are not on the Team page.
+const NO_DEPARTMENT = 'No department';
 // Names are compared without regard to capitals or extra spaces.
 const nameKey = (name) => (name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const sameName = (a, b) => nameKey(a) === nameKey(b);
@@ -36,8 +38,11 @@ export function recordFor(records, name, dateKey, idOf) {
     && (r.createdBy ? !!id && r.createdBy === id : sameName(r.member, name)));
 }
 
-/** Name → user id for the people this user may list (Admin, CEO, Manager), plus themselves. */
-function useUserIds() {
+/**
+ * CRM users this user may list (Admin, CEO, Manager; nobody for other roles), and
+ * name → user id for them plus the signed-in user.
+ */
+function useCrmUsers() {
   const { user, can } = useAuth();
   const [users, setUsers] = useState([]);
   const canList = can('users.view');
@@ -57,7 +62,7 @@ function useUserIds() {
       if (key && u.id && !ids.has(key)) ids.set(key, u.id);
     });
     if (user?.id && user?.fullName) ids.set(nameKey(user.fullName), user.id);
-    return (name) => ids.get(nameKey(name)) || null;
+    return { users, idOf: (name) => ids.get(nameKey(name)) || null };
   }, [users, user?.id, user?.fullName]);
 }
 const MODES = [
@@ -89,13 +94,26 @@ function workedMinutes(rec, now) {
 export default function Attendance() {
   const addToast = useToast();
   const now = useNow(1000);
-  const { members, me, departmentOf } = useTeamMembers();
+  const { members: teamMembers, me, departmentOf } = useTeamMembers();
+  const { users: crmUsers, idOf } = useCrmUsers();
+  // Everyone on the Team page plus every active CRM user (once each), so people
+  // added on the Users page appear here without being added to the Team page too.
+  const members = useMemo(() => {
+    const list = [...teamMembers];
+    const seen = new Set(list.map(m => nameKey(m.name)));
+    crmUsers.filter(u => u.isActive !== false).forEach(u => {
+      const key = nameKey(u.fullName);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push({ name: u.fullName.trim(), department: NO_DEPARTMENT, role: u.jobTitle || u.appRole });
+    });
+    return list;
+  }, [teamMembers, crmUsers]);
   const [records, setRecords] = useCollection('attendance');
   const [leaves] = useCollection('leaveRequests');
   const [mode, setMode] = useState('Office');
   const [dept, setDept] = useState('all');
   const { role, user } = useAuth();
-  const idOf = useUserIds();
   const canSetHours = SETS_HOURS.includes(role);
   const userNames = useUserNames();
   const [schedules, setSchedules] = useCollection('workSchedules');

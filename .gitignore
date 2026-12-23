@@ -10,3 +10,6 @@ backend/**/obj/
 whatsapp-service/node_modules/
 whatsapp-service/sessions/
 whatsapp-service/.service-secret
+
+# Vite build output (Vercel builds it on deploy)
+/dist/

@@ -5,16 +5,18 @@
  * (WhatsApp → Settings → Linked devices), exactly like WhatsApp Web. After
  * that the CRM can send text messages from that number.
  *
- * - Listens on 127.0.0.1 only and requires a shared secret, so only the
- *   Meridian API (running on the same machine) can use it. The browser never
- *   talks to this service directly.
- * - Session credentials are stored in ./sessions/<user id>/ — treat that
- *   folder like passwords (it is git-ignored).
+ * - On your computer it listens on 127.0.0.1 only. On a host such as Railway
+ *   (which sets PORT) it listens on all addresses and requires a strong
+ *   WHATSAPP_SERVICE_SECRET. Either way only the Meridian API, which knows the
+ *   secret, can use it; the browser never talks to this service directly.
+ * - Session credentials are stored in ./sessions/<user id>/, or in
+ *   WHATSAPP_SESSIONS_DIR (a permanent volume on Railway) — treat that folder
+ *   like passwords (it is git-ignored).
  * - Uses WhatsApp Web linking (Baileys), which is not an official WhatsApp
  *   API: keep volumes low and only message people who expect it.
  */
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,9 +25,11 @@ import QRCode from 'qrcode';
 import pino from 'pino';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const HOST = '127.0.0.1';
-const PORT = Number(process.env.WHATSAPP_SERVICE_PORT || 5090);
-const SESSIONS_DIR = path.join(HERE, 'sessions');
+// Hosted (Railway sets PORT): reachable from the internet, so the secret must be set and strong.
+const HOSTED = !!process.env.PORT;
+const HOST = HOSTED ? '0.0.0.0' : '127.0.0.1';
+const PORT = Number(process.env.PORT || process.env.WHATSAPP_SERVICE_PORT || 5090);
+const SESSIONS_DIR = path.resolve(process.env.WHATSAPP_SESSIONS_DIR || path.join(HERE, 'sessions'));
 const SECRET_FILE = path.join(HERE, '.service-secret');
 const MAX_TEXT = 4000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +42,17 @@ const SECRET = process.env.WHATSAPP_SERVICE_SECRET || (() => {
   writeFileSync(SECRET_FILE, s, { mode: 0o600 });
   return s;
 })();
+
+if (HOSTED && (!process.env.WHATSAPP_SERVICE_SECRET || process.env.WHATSAPP_SERVICE_SECRET.length < 32)) {
+  console.error('[whatsapp] Set WHATSAPP_SERVICE_SECRET (32+ random characters) before running on a public host.');
+  process.exit(1);
+}
+const SECRET_BYTES = Buffer.from(SECRET);
+/** Constant-time check of the x-service-secret header. */
+function secretOk(header) {
+  const given = Buffer.from(String(header || ''));
+  return given.length === SECRET_BYTES.length && timingSafeEqual(given, SECRET_BYTES);
+}
 
 mkdirSync(SESSIONS_DIR, { recursive: true });
 
@@ -190,7 +205,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${HOST}`);
     if (url.pathname === '/health') return reply(res, 200, { ok: true });
-    if (req.headers['x-service-secret'] !== SECRET) return reply(res, 401, { error: 'unauthorized' });
+    if (!secretOk(req.headers['x-service-secret'])) return reply(res, 401, { error: 'unauthorized' });
 
     const m = /^\/sessions\/([^/]+)(?:\/(connect|logout|check|send))?$/.exec(url.pathname);
     if (!m || !UUID.test(m[1])) return reply(res, 404, { error: 'not_found' });
@@ -228,5 +243,5 @@ for (const entry of readdirSync(SESSIONS_DIR, { withFileTypes: true })) {
 }
 
 server.listen(PORT, HOST, () => {
-  console.log(`[whatsapp] Listening on http://${HOST}:${PORT} (local only)`);
+  console.log(`[whatsapp] Listening on http://${HOST}:${PORT}${HOSTED ? '' : ' (local only)'}; sessions in ${SESSIONS_DIR}`);
 });

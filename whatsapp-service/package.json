@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Links CRM users' WhatsApp accounts by QR (WhatsApp Web) and sends messages for the Meridian API. Listens on 127.0.0.1 only.",
+  "description": "Links CRM users' WhatsApp accounts by QR (WhatsApp Web) and sends messages for the Meridian API. Local only on your computer; on Railway see railway.json and backend/README.md.",
   "scripts": {
     "start": "node server.mjs"
   },
@@ -11,5 +11,8 @@
     "@whiskeysockets/baileys": "7.0.0-rc14",
     "pino": "10.4.0",
     "qrcode": "1.5.4"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

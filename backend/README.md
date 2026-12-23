@@ -89,8 +89,9 @@ record's details as a message from that number. Users who haven't linked get "Op
 with the message ready instead.
 
 - `npm run dev` starts it with the API and website (or `npm run dev:whatsapp` on its own).
-- It listens on `127.0.0.1:5090` only and accepts requests only from the API (shared secret in
-  `whatsapp-service/.service-secret`, created on first start). Browsers never reach it directly.
+- On your computer it listens on `127.0.0.1:5090` only and accepts requests only from the API
+  (shared secret in `whatsapp-service/.service-secret`, created on first start). Browsers never
+  reach it directly. For the live site, run it on Railway (see below).
 - Linked sessions are stored in `whatsapp-service/sessions/`: treat that folder like passwords
   (both are git-ignored). Users reconnect automatically after a restart.
 - Sending is limited to 15 messages per minute per user, one recipient at a time.
@@ -141,8 +142,33 @@ website. Pushing to `main` publishes both. Check it at `https://<site>/api/healt
   Without it, saved email app passwords become unreadable each time the API goes idle.
 - After a release that changes the website, open tabs show an "Update available" bar within about
   two minutes (`src/lib/appUpdate.js`). API-only and docs changes don't trigger it.
-- WhatsApp QR linking needs an always-on server with a disk, so it does not run on Vercel. The
-  WhatsApp buttons fall back to "Open WhatsApp" there.
+- WhatsApp QR linking needs an always-on server with a disk, so it does not run on Vercel.
+  Run `whatsapp-service/` on Railway (below). Until then the WhatsApp buttons fall back to
+  "Open WhatsApp".
+
+## WhatsApp service on Railway
+
+Railway keeps the service running and stores linked sessions on a volume.
+
+1. **New project** → **Deploy from GitHub repo** → pick this repository.
+2. Open the new service → **Settings**:
+   - **Root Directory**: `/whatsapp-service`
+   - **Config file path**: `/whatsapp-service/railway.json` (the config file doesn't follow the
+     root directory). It sets `node server.mjs`, the `/health` check and restart-on-crash.
+   - Keep it at **one replica**: sessions live in memory and on one volume.
+3. **Variables**:
+   - `WHATSAPP_SERVICE_SECRET`: 32+ random characters (the service refuses to start without it).
+   - `WHATSAPP_SESSIONS_DIR`: `/data/sessions`
+4. **Volume**: right-click the service → **Attach volume**, mount path `/data`. Without it every
+   user must scan the QR again after each deploy or restart.
+5. **Networking** → **Generate Domain**. Check `https://<domain>/health` shows `{"ok":true}`.
+6. In **Vercel** → the project → **Settings → Environment Variables** (Production), add
+   `WhatsApp__ServiceUrl` = `https://<domain>` and `WhatsApp__ServiceSecret` = the same secret,
+   then **redeploy**. Settings → WhatsApp on the live site should now show a QR code.
+
+Every request except `/health` needs the secret, so keep it only in Railway and Vercel. Railway
+redeploys the service when `whatsapp-service/` changes on `main` (set **Watch Paths** to
+`/whatsapp-service/**` so other changes don't restart it and briefly drop connections).
 
 ## Endpoints
 

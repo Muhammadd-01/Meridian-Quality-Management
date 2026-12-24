@@ -24,7 +24,17 @@ import DataTransferActions from '../../../components/data-transfer/DataTransferA
 import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import { formatCurrency, formatDate, generateId } from '../../../utils/format';
-import DealFormModal, { DEAL_FORM_STAGES as stages, emptyDealForm as emptyForm, dealFromForm } from './DealFormModal';
+import DealFormModal, { DEAL_FORM_STAGES as stages, emptyDealForm, dealFromForm } from './DealFormModal';
+import DealDocumentSections, { OpenDocumentButton, quoteLabel } from './DealDocuments';
+import { DOC_KINDS, uploadDealDocument, deleteDealDocument } from '../../../lib/dealDocuments';
+import { whenSaved } from '../../../lib/pendingSaves';
+import { normalizeQuote } from '../../../lib/quotes';
+import { latestFollowUp, recordedFollowUps } from '../../../lib/dealFollowUps';
+
+// Deal fields added for documents, the linked quotation and the purchase order.
+const emptyForm = {
+  ...emptyDealForm, quotationId: '', poNumber: '', proposalFile: null, quotationFile: null, poFile: null,
+};
 
 // Board columns from the reference. Saved stages are unchanged; each maps to one column.
 const BOARD_COLUMNS = [
@@ -43,6 +53,13 @@ const boardColumnOf = (d) => {
 export default function Deals() {
   const [deals, setDeals] = useCollection('deals');
   const [contactList] = useCollection('contacts');
+  const [quotations] = useCollection('quotations');
+  const [followUps] = useCollection('followUps');
+  const [activities] = useCollection('activities');
+  const [accounts] = useCollection('companies');
+  const [saving, setSaving] = useState(false);
+  // Files chosen or removed in the form, per kind: { file?, remove?, status?, error? }
+  const [docChanges, setDocChanges] = useState({});
   const contactOf = (d) => {
     const n = (v) => String(v || '').trim().toLowerCase();
     return contactList.find(c => n(c.name) === n(d.contact) && (!d.company || n(c.company) === n(d.company)))
@@ -81,6 +98,7 @@ export default function Deals() {
   const handleOpenAdd = () => {
     setEditDeal(null);
     setFormData({ ...emptyForm, owner: user?.fullName || '' });
+    setDocChanges({});
     setModalOpen(true);
   };
 
@@ -94,29 +112,72 @@ export default function Deals() {
       ...deal,
       expectedClose: deal.expectedClose || '',
       tags: Array.isArray(deal.tags) ? deal.tags.join(', ') : deal.tags || '',
+      // A won deal saved before the 100% rule shows (and saves) 100.
+      ...(deal.stage === 'Closed Won' ? { probability: 100 } : {}),
     });
+    setDocChanges({});
     setModalOpen(true);
   };
 
-  const handleSubmit = (e) => {
+  const closeForm = () => { if (!saving) setModalOpen(false); };
+
+  /**
+   * Saves the deal, then uploads any files chosen in the form (a file needs a saved
+   * deal), stores what the API returns on the deal, and finally deletes files the
+   * deal no longer uses. A failed upload leaves the rest of the deal saved.
+   */
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (editDeal) {
-      setDeals(prev =>
-        prev.map(d =>
-          d.id === editDeal.id
-            ? dealFromForm(formData)
-            : d
-        )
-      );
-      addToast('Deal record updated!', 'success');
-    } else {
-      const newDeal = {
-        id: `deal-${generateId()}`,
-        ...dealFromForm(formData),
-      };
-      setDeals(prev => [newDeal, ...prev]);
-      addToast('Deal successfully created!', 'success');
+    if (saving) return;
+    const dealId = editDeal ? editDeal.id : `deal-${generateId()}`;
+    const record = { ...dealFromForm(formData), id: dealId, poNumber: String(formData.poNumber || '').trim() };
+    const unused = []; // paths of files the deal stops using
+    Object.entries(DOC_KINDS).forEach(([kind, { field }]) => {
+      const change = docChanges[kind];
+      if (change?.remove && !change.file) {
+        if (record[field]?.path) unused.push(record[field].path);
+        record[field] = null;
+      }
+    });
+    const uploads = Object.entries(docChanges).filter(([, c]) => c?.file && c.status !== 'done');
+
+    setSaving(true);
+    setDeals(prev => (editDeal ? prev.map(d => (d.id === dealId ? record : d)) : [record, ...prev]));
+    if (!(await whenSaved())) {
+      setSaving(false);
+      addToast('The deal could not be saved, so no files were uploaded. Please try again.', 'error');
+      return;
     }
+
+    const patch = {};
+    const failed = [];
+    for (const [kind, change] of uploads) { // one at a time, each with its own status
+      const { field, label } = DOC_KINDS[kind];
+      setDocChanges(prev => ({ ...prev, [kind]: { ...change, status: 'uploading' } }));
+      try {
+        patch[field] = await uploadDealDocument(dealId, kind, change.file); // eslint-disable-line no-await-in-loop
+        if (record[field]?.path) unused.push(record[field].path);
+        setDocChanges(prev => ({ ...prev, [kind]: { ...change, status: 'done' } }));
+      } catch (err) {
+        failed.push(`${label}: ${err?.message || 'upload failed'}`);
+        setDocChanges(prev => ({ ...prev, [kind]: { ...change, status: 'error', error: err?.message } }));
+      }
+    }
+    if (Object.keys(patch).length) {
+      setDeals(prev => prev.map(d => (d.id === dealId ? { ...d, ...patch } : d)));
+      await whenSaved();
+    }
+    unused.forEach(path => deleteDealDocument(dealId, path).catch(() => {})); // tidy-up only
+
+    setSaving(false);
+    if (failed.length) {
+      // Stay on the form (now editing the saved deal) so the user can retry the upload.
+      setEditDeal({ ...record, ...patch });
+      setFormData(f => ({ ...f, ...patch }));
+      addToast({ title: 'Deal saved, but a file was not uploaded', message: failed.join(' · ') }, 'error');
+      return;
+    }
+    addToast(editDeal ? 'Deal record updated!' : 'Deal successfully created!', 'success');
     setModalOpen(false);
   };
 
@@ -350,13 +411,23 @@ export default function Deals() {
       {/* Add / Edit Modal */}
       <DealFormModal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={closeForm}
         onSubmit={handleSubmit}
         title={editDeal ? 'Edit Deal' : 'Create Sales Deal'}
         submitLabel={editDeal ? 'Save Changes' : 'Create Deal'}
         form={formData}
         setForm={setFormData}
-      />
+        saving={saving}
+      >
+        <DealDocumentSections
+          form={formData}
+          setForm={setFormData}
+          dealId={editDeal?.id}
+          changes={docChanges}
+          setChanges={setDocChanges}
+          disabled={saving}
+        />
+      </DealFormModal>
 
       {/* View Deal Modal */}
       {viewDeal && (
@@ -397,6 +468,8 @@ export default function Deals() {
                 <span className="font-medium text-gray-700">{viewDeal.owner || '—'}</span>
               </div>
             </div>
+
+            <DealExtras deal={viewDeal} quotations={quotations} followUpData={{ followUps, activities, accounts }} />
 
             <div className="text-xs">
               {viewDeal.stage === 'Closed Lost' && viewDeal.lostReason && (
@@ -458,6 +531,43 @@ export default function Deals() {
         title="Delete Deal"
         message={`Are you sure you want to remove deal "${deleteConfirm?.name}"?`}
       />
+    </div>
+  );
+}
+
+/** Deal details: last follow-up, documents, the linked quotation and the purchase order. */
+function DealExtras({ deal, quotations, followUpData }) {
+  const last = latestFollowUp(deal, recordedFollowUps(deal, followUpData));
+  const quote = deal.quotationId ? quotations.map(normalizeQuote).find(q => q.id === deal.quotationId) : null;
+  const won = deal.stage === 'Closed Won';
+  const row = (label, value, action = null) => (
+    <div className="flex items-start justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <span className="text-gray-400 block">{label}</span>
+        <span className="text-gray-800 font-medium break-words">{value}</span>
+      </div>
+      {action}
+    </div>
+  );
+  const file = (kind, label) => {
+    const f = deal[DOC_KINDS[kind].field];
+    return row(label, f?.path ? f.name : '—', <OpenDocumentButton dealId={deal.id} kind={kind} file={f} />);
+  };
+
+  return (
+    <div className="text-xs divide-y divide-gray-100 border border-gray-100 rounded-xl px-3">
+      {row('Last follow-up', last
+        ? `${last.day ? formatDate(last.day) : 'No date'}${last.text ? ` · ${last.text}` : ''} (${last.source})`
+        : 'None recorded')}
+      {file('proposal', 'Proposal')}
+      {row('Quotation', deal.quotationId ? (quote ? quoteLabel(quote) : 'Selected quotation is not available to you') : '—')}
+      {file('quotation', 'External quotation')}
+      {(won || deal.poNumber || deal.poFile?.path) && (
+        <>
+          {row('PO number', deal.poNumber || (won ? 'Not added yet' : '—'))}
+          {file('po', 'PO document')}
+        </>
+      )}
     </div>
   );
 }

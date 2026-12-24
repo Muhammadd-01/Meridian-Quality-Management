@@ -21,6 +21,7 @@ import { ENTITIES } from '../../../data/entities';
 import {
   DEAL_RULES, RULE_KEYS, buildAccountDirectory, describeRules, hasRules, segmentStats,
 } from '../../../lib/segments';
+import WinLossAnalytics from './WinLossAnalytics';
 
 const SEARCH_FIELDS = ['name', 'description', 'criteria', 'rulesText'];
 const NUMBER_RULES = ['ruleMinValue', 'ruleMaxValue'];
@@ -346,6 +347,9 @@ export default function CustomerSegments() {
         startIndex={pagination.startIndex}
         endIndex={pagination.endIndex}
       />
+
+      {/* Deals won and lost by industry and by segment */}
+      <WinLossAnalytics directory={directory} segments={liveSegments} />
 
       {/* Create / Edit Modal */}
       <Modal

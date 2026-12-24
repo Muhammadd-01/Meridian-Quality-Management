@@ -29,6 +29,20 @@ const activityTypeIcons = {
 
 export default function Activities() {
   const [activities, setActivities] = useCollection('activities');
+  // Accounts the user can see, offered in the Company dropdown; activities keep the account's id.
+  const [accounts] = useCollection('companies');
+  const accountOptions = useMemo(
+    () => accounts.filter(a => String(a?.name ?? '').trim()).sort((a, b) => a.name.localeCompare(b.name)),
+    [accounts]
+  );
+  const accountById = useMemo(() => new Map(accounts.map(a => [a.id, a])), [accounts]);
+  // The account's current name (it may have been renamed), else the name saved on the activity.
+  const companyName = (act) => accountById.get(act.companyId)?.name || act.company || '';
+  const linkedAccountId = (act) => {
+    if (act.companyId && accountById.has(act.companyId)) return act.companyId;
+    const name = String(act.company || '').trim().toLowerCase();
+    return (name && accountOptions.find(a => a.name.trim().toLowerCase() === name)?.id) || '';
+  };
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
@@ -58,6 +72,7 @@ export default function Activities() {
     title: '',
     type: 'Meeting',
     company: '',
+    companyId: '',
     contact: '',
     assignedTo: 'Sarah Ahmed',
     dateTime: '2026-10-18 10:00 AM',
@@ -71,7 +86,8 @@ export default function Activities() {
     setFormData({
       title: '',
       type: 'Meeting',
-      company: 'Northwind Engineering Corp',
+      company: '',
+      companyId: '',
       contact: 'Marcus Lee',
       assignedTo: 'Sarah Ahmed',
       dateTime: '2026-10-20 11:00 AM',
@@ -87,7 +103,9 @@ export default function Activities() {
 
   const handleOpenEdit = (act) => {
     setEditActivity(act);
-    setFormData({ ...act });
+    // Older activities saved only a company name: link them to the account with that name.
+    const companyId = linkedAccountId(act);
+    setFormData({ ...act, companyId, company: companyId ? accountById.get(companyId).name : act.company || '' });
     setModalOpen(true);
   };
 
@@ -267,10 +285,12 @@ export default function Activities() {
                   </p>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-gray-500">
-                    <span className="flex items-center gap-1">
-                      <Building2 size={12} className="text-gray-400" />
-                      <strong className="text-gray-700">{act.company}</strong>
-                    </span>
+                    {companyName(act) && (
+                      <span className="flex items-center gap-1">
+                        <Building2 size={12} className="text-gray-400" />
+                        <strong className="text-gray-700">{companyName(act)}</strong>
+                      </span>
+                    )}
                     <span className="flex items-center gap-1">
                       <User size={12} className="text-gray-400" />
                       {act.contact}
@@ -383,15 +403,26 @@ export default function Activities() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="activities-field-4" className="form-label">Company / Account *</label>
-              <input id="activities-field-4"
-                type="text"
-                required
-                className="form-input"
-                value={formData.company}
-                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                placeholder="e.g. Cascade Retail Grp"
-              />
+              <label htmlFor="activities-field-4" className="form-label">Company</label>
+              <select id="activities-field-4"
+                className="form-select"
+                value={formData.companyId || (formData.company ? '__unlinked' : '')}
+                onChange={(e) => {
+                  const account = accountById.get(e.target.value);
+                  if (e.target.value === '__unlinked') return;
+                  setFormData({ ...formData, companyId: account?.id || '', company: account?.name || '' });
+                }}
+              >
+                <option value="">No company</option>
+                {/* An older activity's company that has no account record stays as it was until changed. */}
+                {!formData.companyId && formData.company && (
+                  <option value="__unlinked">{formData.company} (no account record)</option>
+                )}
+                {accountOptions.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+              {!accountOptions.length && (
+                <p className="text-2xs text-gray-500 mt-1">No accounts yet. Add one on the Accounts page to link it here.</p>
+              )}
             </div>
             <div>
               <label htmlFor="activities-field-5" className="form-label">Contact Person</label>

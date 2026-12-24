@@ -18,6 +18,7 @@ import useQuickAction from '../../../hooks/useQuickAction';
 import { Link } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
 import { formatCurrency, formatDate, generateId } from '../../../utils/format';
+import { latestFollowUp, recordedFollowUps } from '../../../lib/dealFollowUps';
 
 const PIPELINE_STAGES = [
   { id: 'Lead', label: 'Lead', color: 'border-t-blue-500' },
@@ -29,11 +30,19 @@ const PIPELINE_STAGES = [
 
 const emptyForm = {
   name: '', company: '', contact: '', owner: '', value: '', stage: 'Lead', probability: 40,
-  expectedClose: '', tags: '',
+  expectedClose: '', tags: '', lastFollowUp: '', lastFollowUpDate: '',
 };
+
+/** A Closed Won deal is always 100% likely. */
+const withWonProbability = (deal) => (deal.stage === 'Closed Won' ? { ...deal, probability: 100 } : deal);
 
 export default function Pipeline() {
   const [deals, setDeals] = useCollection('deals');
+  // Recorded follow-ups (done follow-ups and completed activities) for each deal's company.
+  const [followUps] = useCollection('followUps');
+  const [activities] = useCollection('activities');
+  const [accounts] = useCollection('companies');
+  const followUpData = useMemo(() => ({ followUps, activities, accounts }), [followUps, activities, accounts]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editDeal, setEditDeal] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
@@ -83,10 +92,13 @@ export default function Pipeline() {
 
   const handleOpenEdit = (deal) => {
     setEditDeal(deal);
-    setFormData({
+    setFormData(withWonProbability({
+      ...emptyForm,
       ...deal,
       tags: Array.isArray(deal.tags) ? deal.tags.join(', ') : deal.tags || '',
-    });
+      lastFollowUp: deal.lastFollowUp || '',
+      lastFollowUpDate: deal.lastFollowUpDate || '',
+    }));
     setModalOpen(true);
   };
 
@@ -98,25 +110,27 @@ export default function Pipeline() {
       setDeals(prev =>
         prev.map(d =>
           d.id === editDeal.id
-            ? {
+            ? withWonProbability({
                 ...formData,
                 value: Number(formData.value),
                 probability: Number(formData.probability),
                 tags: tagArray,
-              }
+                lastFollowUp: formData.lastFollowUp.trim(),
+              })
             : d
         )
       );
       addToast('Pipeline deal updated!', 'success');
     } else {
-      const newDeal = {
+      const newDeal = withWonProbability({
         id: `deal-${generateId()}`,
         ...formData,
         value: Number(formData.value),
         probability: Number(formData.probability),
         status: formData.stage === 'Closed Won' ? 'Won' : 'Active',
         tags: tagArray,
-      };
+        lastFollowUp: formData.lastFollowUp.trim(),
+      });
       setDeals(prev => [newDeal, ...prev]);
       addToast('Deal inserted into pipeline stage!', 'success');
     }
@@ -337,6 +351,16 @@ export default function Pipeline() {
                         <span className="text-2xs text-gray-400 font-medium">{deal.probability}% win</span>
                       </div>
 
+                      {(() => {
+                        const last = latestFollowUp(deal, recordedFollowUps(deal, followUpData));
+                        return last ? (
+                          <p className="text-[10.5px] text-gray-500 mt-1.5 line-clamp-2" title={`${last.text || 'Follow-up'} (${last.source})`}>
+                            <Clock size={10} className="inline -mt-0.5 mr-1 text-gray-400" aria-hidden="true" />
+                            Last follow-up{last.day ? ` ${formatDate(last.day)}` : ''}{last.text ? `: ${last.text}` : ''}
+                          </p>
+                        ) : null;
+                      })()}
+
                       {/* Tags */}
                       {deal.tags && deal.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-2">
@@ -472,7 +496,7 @@ export default function Pipeline() {
               <select id="pipeline-field-5"
                 className="form-select"
                 value={formData.stage}
-                onChange={(e) => setFormData({ ...formData, stage: e.target.value })}
+                onChange={(e) => setFormData(withWonProbability({ ...formData, stage: e.target.value }))}
               >
                 {PIPELINE_STAGES.map(s => (
                   <option key={s.id} value={s.id}>{s.label}</option>
@@ -487,8 +511,11 @@ export default function Pipeline() {
                 max="100"
                 className="form-input"
                 value={formData.probability}
+                readOnly={formData.stage === 'Closed Won'}
+                aria-describedby={formData.stage === 'Closed Won' ? 'pipeline-won-note' : undefined}
                 onChange={(e) => setFormData({ ...formData, probability: e.target.value })}
               />
+              {formData.stage === 'Closed Won' && <p id="pipeline-won-note" className="text-2xs text-gray-500 mt-1">Always 100% when won.</p>}
             </div>
           </div>
 
@@ -501,6 +528,8 @@ export default function Pipeline() {
               onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
             />
           </div>
+
+          <FollowUpFields form={formData} setForm={setFormData} recorded={editDeal ? recordedFollowUps(formData, followUpData) : []} />
         </form>
       </Modal>
 
@@ -513,5 +542,65 @@ export default function Pipeline() {
         message={`Are you sure you want to remove "${deleteConfirm?.name}" from the pipeline?`}
       />
     </div>
+  );
+}
+
+/**
+ * Last follow-up on the deal: the latest recorded one (from Follow-ups and Activities,
+ * read-only here) and the note and date the user keeps on the deal.
+ */
+function FollowUpFields({ form, setForm, recorded }) {
+  const latest = recorded[0];
+  const shown = latestFollowUp(form, recorded);
+  const newerRecorded = latest && form.lastFollowUpDate && latest.day > form.lastFollowUpDate;
+  return (
+    <fieldset className="border border-gray-200 rounded-xl p-4 space-y-3">
+      <legend className="px-1 text-sm font-semibold text-gray-800">Follow-up</legend>
+      {latest ? (
+        <div className="text-xs bg-gray-50 border border-gray-100 rounded-lg p-2.5 flex items-start justify-between gap-3">
+          <p className="text-gray-700">
+            <span className="text-gray-500 block">Latest recorded for {form.company} ({latest.source}, {formatDate(latest.day)})</span>
+            {latest.text}
+          </p>
+          <button
+            type="button"
+            className="btn-secondary btn-sm shrink-0"
+            onClick={() => setForm({ ...form, lastFollowUp: latest.text, lastFollowUpDate: latest.day })}
+          >
+            Use this
+          </button>
+        </div>
+      ) : (
+        <p className="text-xs text-gray-500">No done follow-ups or completed activities recorded for {form.company || 'this company'} yet.</p>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="sm:col-span-2">
+          <label htmlFor="pipeline-last-follow-up" className="form-label">Last Follow-up</label>
+          <input id="pipeline-last-follow-up"
+            type="text"
+            maxLength={500}
+            className="form-input"
+            value={form.lastFollowUp}
+            onChange={(e) => setForm({ ...form, lastFollowUp: e.target.value })}
+            placeholder="e.g. Called the client about the revised scope"
+          />
+        </div>
+        <div>
+          <label htmlFor="pipeline-follow-up-date" className="form-label">Follow-up Date</label>
+          <input id="pipeline-follow-up-date"
+            type="date"
+            className="form-input"
+            value={form.lastFollowUpDate}
+            onChange={(e) => setForm({ ...form, lastFollowUpDate: e.target.value })}
+          />
+        </div>
+      </div>
+      {newerRecorded && (
+        <p className="text-2xs text-gray-500">A newer follow-up was recorded on {formatDate(latest.day)}, so the deal shows that one.</p>
+      )}
+      {shown && !newerRecorded && (form.lastFollowUp || form.lastFollowUpDate) && (
+        <p className="text-2xs text-gray-500">Saved on the deal only. Your Follow-ups and Activities are not changed.</p>
+      )}
+    </fieldset>
   );
 }

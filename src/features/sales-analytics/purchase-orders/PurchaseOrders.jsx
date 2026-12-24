@@ -16,6 +16,7 @@ import { PO_STATUSES, poTotals } from '../../../data/operationsData';
 import { printPurchaseOrder } from '../../../utils/purchaseOrderPrint';
 import { generateId } from '../../../utils/format';
 import { Pill, MiniStat, usePopover } from '../../team/teamUi';
+import ClientPurchaseOrders from './ClientPurchaseOrders';
 
 const money = (n) => `SAR ${Math.round(n).toLocaleString('en-US')}`;
 const compact = (n) => (n >= 1e6 ? `SAR ${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `SAR ${Math.round(n / 1e3)}K` : money(n));
@@ -226,6 +227,8 @@ export default function PurchaseOrders() {
           </table>
         </div>
       </section>
+
+      <ClientPurchaseOrders />
 
       {/* Editor */}
       <Modal

@@ -17,11 +17,11 @@ export const emptyDealForm = {
 export const DEAL_TYPES = ['', 'Aramco Audit', 'Consultancy', 'Training', 'Certification', 'Qiddiya Audit', 'NEOM Audit', 'Inspection', 'Outsourcing'];
 export const DEAL_FORECAST_CATEGORIES = ['Pipeline', 'Best Case', 'Committed'];
 
-/** Form values (all text) -> the fields stored on a deal. */
+/** Form values (all text) -> the fields stored on a deal. A Closed Won deal is always 100% likely. */
 export const dealFromForm = (form) => ({
   ...form,
   value: Number(form.value),
-  probability: Number(form.probability),
+  probability: form.stage === 'Closed Won' ? 100 : Number(form.probability),
   tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
 });
 
@@ -254,7 +254,7 @@ export function useOwnerOptions() {
 }
 
 /** The one deal form: used to add and edit deals, and to convert a lead into a deal. */
-export default function DealFormModal({ isOpen, onClose, onSubmit, title, submitLabel, form, setForm, intro = null }) {
+export default function DealFormModal({ isOpen, onClose, onSubmit, title, submitLabel, form, setForm, intro = null, children = null, saving = false }) {
   const [deals] = useCollection('deals');
   const [contacts] = useCollection('contacts');
   const ownerNames = useOwnerOptions();
@@ -269,6 +269,13 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
   const setWithRevenue = (key, v) => {
     const next = { ...form, [key]: v };
     setForm({ ...next, expectedRevenue: calcRevenue(next.value, next.probability) });
+  };
+
+  // Moving to Closed Won sets 100%; the probability can't be changed while it stays won.
+  const won = form.stage === 'Closed Won';
+  const setStage = (stage) => {
+    const next = { ...form, stage };
+    setForm(stage === 'Closed Won' ? { ...next, probability: 100, expectedRevenue: calcRevenue(next.value, 100) } : next);
   };
 
   const input = (key, label, { type = 'text', onValue, options, ...rest } = {}) => (
@@ -293,12 +300,12 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
     </div>
   );
 
-  const dropdown = (key, label, options) => (
+  const dropdown = (key, label, options, onValue) => (
     <div>
       <label htmlFor={`deals-field-${key}`} className="form-label">{label}</label>
       <SelectDropdown id={`deals-field-${key}`}
         value={form[key] ?? ''}
-        onChange={(v) => setForm({ ...form, [key]: v })}
+        onChange={(v) => (onValue ? onValue(v) : setForm({ ...form, [key]: v }))}
         options={options}
       />
     </div>
@@ -325,8 +332,10 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
       size="lg"
       footer={
         <>
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" form="deals-submit-form" className="btn-primary">{submitLabel}</button>
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="submit" form="deals-submit-form" className="btn-primary" disabled={saving} aria-busy={saving}>
+            {saving ? 'Saving…' : submitLabel}
+          </button>
         </>
       }
     >
@@ -339,9 +348,9 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
           {input('name', 'Deal Name *', { required: true, options: dealNames, placeholder: 'e.g. Apex Industrial — ISO 9001 Full Rollout' })}
           {input('expectedClose', 'Closing Date', { type: 'date' })}
           {input('company', 'Account Name *', { required: true })}
-          {dropdown('stage', 'Stage', DEAL_FORM_STAGES)}
+          {dropdown('stage', 'Stage', DEAL_FORM_STAGES, setStage)}
           {dropdown('type', 'Type', DEAL_TYPES)}
-          {input('probability', 'Probability (%)', { type: 'number', min: '0', max: '100', onValue: v => setWithRevenue('probability', v) })}
+          {input('probability', won ? 'Probability (%) · always 100 when won' : 'Probability (%)', { type: 'number', min: '0', max: '100', readOnly: won, onValue: v => setWithRevenue('probability', v) })}
           {input('nextStep', 'Next Step')}
           {input('expectedRevenue', 'Expected Revenue (SAR)', { type: 'number', min: '0', placeholder: calcRevenue(form.value, form.probability) })}
           {input('contact', 'Contact Name', { options: contactNames })}
@@ -349,6 +358,8 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
         </div>
 
         {input('tags', 'Tags (comma separated)')}
+
+        {children}
 
         <h4 className="font-semibold text-gray-800 text-xs">Description Information</h4>
         <div>

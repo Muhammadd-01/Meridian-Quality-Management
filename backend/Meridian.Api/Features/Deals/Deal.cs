@@ -37,6 +37,8 @@ public sealed class Deal : CrmRecord
         Value ??= 0;
         Stage = TextOr(Stage, "Lead");
         Probability ??= 10;
+        // A won deal is certain: never saved with any other probability.
+        if (Stage == "Closed Won") Probability = 100;
         Status = TextOr(Status, "Active");
         Tags = CleanTags(Tags);
         Notes = Text(Notes);

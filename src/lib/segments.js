@@ -117,3 +117,66 @@ export function describeRules(segment) {
     segment?.ruleRelationship, segment?.ruleCategory, segment?.ruleIndustry, segment?.ruleCountry, segment?.ruleDeals, range,
   ].filter(Boolean).join(' · ');
 }
+
+// ---------------------------------------------------------------------------
+// Win / loss analytics by industry and by segment
+// ---------------------------------------------------------------------------
+
+export const UNCLASSIFIED = 'Unclassified';
+export const UNSEGMENTED = 'Not in a segment';
+
+/** The day a deal counts on: when it was won or lost, else its closing date, else when it was added. */
+export const dealDate = (d) => String(d?.closedAt || d?.expectedClose || d?.createdAt || '').slice(0, 10);
+
+/**
+ * Every deal with the industry of its account and the segments that account is in.
+ * A deal whose company has no account record (or an account with no industry) is
+ * Unclassified; one whose account is in no segment is "Not in a segment".
+ *
+ * @param directory  from buildAccountDirectory
+ * @param segments   segments with `stats` from segmentStats
+ */
+export function classifyDeals(directory, segments) {
+  const segmentsOf = new Map(); // directory entry id -> segments
+  (segments || []).forEach((s) => s.stats.members.forEach((m) => {
+    if (!segmentsOf.has(m.id)) segmentsOf.set(m.id, []);
+    segmentsOf.get(m.id).push(s);
+  }));
+  return directory.flatMap((e) => e.deals.map((deal) => ({
+    deal,
+    account: e.account,
+    industry: String(e.account?.industry ?? '').trim() || UNCLASSIFIED,
+    segments: segmentsOf.get(e.id) || [],
+  })));
+}
+
+const rate = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : null);
+
+/**
+ * Totals per group. `groupsOf(row)` returns the group names a row counts in (a deal
+ * whose account is in two segments counts in both). Names are grouped ignoring case
+ * and spaces, so "Oil & Gas" and "oil & gas " are one industry.
+ * Win and loss rates use closed deals only; they are null when a group has none.
+ */
+export function winLossBy(rows, groupsOf) {
+  const groups = new Map();
+  rows.forEach((row) => {
+    const value = num(row.deal.value) ?? 0;
+    const stage = row.deal.stage;
+    [...new Set(groupsOf(row).map((g) => String(g).trim()).filter(Boolean))].forEach((label) => {
+      const key = normName(label);
+      if (!groups.has(key)) {
+        groups.set(key, { label, total: 0, won: 0, lost: 0, open: 0, totalValue: 0, wonValue: 0, lostValue: 0 });
+      }
+      const g = groups.get(key);
+      g.total += 1;
+      g.totalValue += value;
+      if (stage === 'Closed Won') { g.won += 1; g.wonValue += value; }
+      else if (stage === 'Closed Lost') { g.lost += 1; g.lostValue += value; }
+      else g.open += 1;
+    });
+  });
+  return [...groups.values()]
+    .map((g) => ({ ...g, closed: g.won + g.lost, winRate: rate(g.won, g.won + g.lost), lossRate: rate(g.lost, g.won + g.lost) }))
+    .sort((a, b) => b.won - a.won || b.total - a.total || a.label.localeCompare(b.label));
+}

@@ -22,6 +22,7 @@ import { initialCalendarEvents } from './calendarData';
 import {
   initialDailyTasks, initialLeaveRequests, initialFollowUps, initialReminders, initialDailyReports, LEAVE_TYPES,
 } from './teamData';
+import { DEAL_RULES, describeRules } from '../lib/segments';
 import { initialPurchaseOrders, PO_STATUSES, poTotals } from './operationsData';
 
 const initials = (name = '') =>
@@ -116,21 +117,26 @@ export const ENTITIES = {
     module: 'CRM',
     path: '/crm/customer-segments',
     title: r => r.name,
-    subtitle: r => r.criteria,
+    subtitle: r => describeRules(r) || r.criteria,
     searchFields: ['name', 'description', 'criteria'],
     statusField: 'status',
     dedupeKeys: [['name']],
     fields: [
       { key: 'name', label: 'Segment Name', required: true },
       { key: 'description', label: 'Description' },
-      { key: 'criteria', label: 'Criteria' },
-      { key: 'customerCount', label: 'Customers', type: 'number' },
-      { key: 'shareOfBase', label: 'Share of Base (%)', type: 'number' },
-      { key: 'avgValue', label: 'Avg Value (SAR)', type: 'number' },
-      { key: 'status', label: 'Status', type: 'enum', options: ['Active', 'Draft'] },
+      { key: 'criteria', label: 'Criteria' }, // free-text note; the rules below pick the accounts
+      { key: 'ruleRelationship', label: 'Rule: Relationship', type: 'enum', options: ['Customer', 'Prospect', 'Partner', 'Supplier'] },
+      { key: 'ruleCategory', label: 'Rule: Category', type: 'enum', options: ['Enterprise', 'Mid-Market', 'SMB'] },
+      { key: 'ruleIndustry', label: 'Rule: Industry' },
+      { key: 'ruleCountry', label: 'Rule: Country' },
+      { key: 'ruleDeals', label: 'Rule: Deals', type: 'enum', options: DEAL_RULES },
+      { key: 'ruleMinValue', label: 'Rule: Min Deal Value (SAR)', type: 'number' },
+      { key: 'ruleMaxValue', label: 'Rule: Max Deal Value (SAR)', type: 'number' },
+      // Customer count, share and value are calculated (lib/segments.js), so they are export-only.
+      { key: 'status', label: 'Status', type: 'enum', options: ['Active', 'Inactive', 'Draft'] },
       { key: 'tags', label: 'Tags', type: 'list' },
     ],
-    defaults: () => ({ customerCount: 0, shareOfBase: 0, avgValue: 0, status: 'Draft', tags: [], updatedAt: new Date().toISOString().slice(0, 10) }),
+    defaults: () => ({ status: 'Draft', tags: [], updatedAt: new Date().toISOString().slice(0, 10) }),
   },
   activities: {
     type: 'activities',

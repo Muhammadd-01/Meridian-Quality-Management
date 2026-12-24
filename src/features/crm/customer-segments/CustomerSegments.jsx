@@ -1,8 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import {
-  PieChart, Users, Plus, Pencil, Trash2, Eye, Download,
-  Layers, ArrowUpRight, TrendingUp, CheckCircle, Tag, Filter, Search
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Users, Plus, Pencil, Trash2, Eye, Layers, TrendingUp, CheckCircle, Tag } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import StatCard from '../../../components/ui/StatCard';
 import SearchInput from '../../../components/ui/SearchInput';
@@ -19,109 +17,140 @@ import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import Pagination from '../../../components/ui/Pagination';
 import { formatCurrency, formatNumber, formatDate, generateId } from '../../../utils/format';
+import { ENTITIES } from '../../../data/entities';
+import {
+  DEAL_RULES, RULE_KEYS, buildAccountDirectory, describeRules, hasRules, segmentStats,
+} from '../../../lib/segments';
+
+const SEARCH_FIELDS = ['name', 'description', 'criteria', 'rulesText'];
+const NUMBER_RULES = ['ruleMinValue', 'ruleMaxValue'];
+const fieldOptions = (key) => ENTITIES.segments.fields.find(f => f.key === key).options;
+
+const emptyForm = {
+  name: '', description: '', status: 'Active', tags: '', accountIds: [],
+  ...Object.fromEntries(RULE_KEYS.map(k => [k, ''])),
+};
+
+const distinct = (accounts, key) =>
+  [...new Set(accounts.map(a => String(a[key] ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+/** Exports carry the live figures next to the stored fields. */
+const EXPORT_FIELDS = [
+  ...ENTITIES.segments.fields,
+  { key: 'customerCount', label: 'Customers', accessor: s => s.stats.count },
+  { key: 'shareOfBase', label: 'Share of Base (%)', accessor: s => s.stats.share },
+  { key: 'openValue', label: 'Open Deals (SAR)', accessor: s => s.stats.open },
+  { key: 'wonValue', label: 'Won Deals (SAR)', accessor: s => s.stats.won },
+  { key: 'avgValue', label: 'Avg Value (SAR)', accessor: s => s.stats.average },
+  { key: 'accounts', label: 'Accounts', accessor: s => s.stats.members.map(m => m.name) },
+];
 
 export default function CustomerSegments() {
   const [segments, setSegments] = useCollection('segments');
+  const [accounts] = useCollection('companies');
+  const [deals] = useCollection('deals');
   const [modalOpen, setModalOpen] = useState(false);
   const [editSegment, setEditSegment] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
-  const [viewSegment, setViewSegment] = useState(null);
+  const [viewId, setViewId] = useState(null);
+  const [accountQuery, setAccountQuery] = useState('');
+  const [formError, setFormError] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const addToast = useToast();
 
+  // Accounts and figures are calculated from the live Accounts and Deals records.
+  const directory = useMemo(() => buildAccountDirectory(accounts, deals), [accounts, deals]);
+  const liveSegments = useMemo(
+    () => segments.map(s => ({ ...s, rulesText: describeRules(s), stats: segmentStats(s, directory) })),
+    [segments, directory]
+  );
+  const viewSegment = viewId ? liveSegments.find(s => s.id === viewId) : null;
+
   // Search
-  const { query, setQuery, filtered: searchFiltered } = useSearch(segments, ['name', 'description', 'criteria']);
+  const { query, setQuery, filtered: searchFiltered } = useSearch(liveSegments, SEARCH_FIELDS);
 
   // Status Filter
   const filteredSegments = useMemo(() => {
     if (statusFilter === 'All') return searchFiltered;
-    return searchFiltered.filter(s => s.status.toLowerCase() === statusFilter.toLowerCase());
+    return searchFiltered.filter(s => String(s.status || '').toLowerCase() === statusFilter.toLowerCase());
   }, [searchFiltered, statusFilter]);
 
   // Pagination
   const pagination = usePagination(filteredSegments, 6);
 
   // Form state
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    criteria: '',
-    customerCount: 25,
-    shareOfBase: 10,
-    avgValue: 1000000,
-    status: 'Active',
-    tags: 'ISO 9001, Enterprise',
-  });
+  const [formData, setFormData] = useState(emptyForm);
+  const setField = (key, value) => setFormData(prev => ({ ...prev, [key]: value }));
+  const preview = useMemo(() => segmentStats(formData, directory), [formData, directory]);
+  const pickList = useMemo(() => {
+    const q = accountQuery.trim().toLowerCase();
+    return q ? directory.filter(e => e.name.toLowerCase().includes(q)) : directory;
+  }, [directory, accountQuery]);
+  const previewById = useMemo(() => new Map(preview.members.map(m => [m.id, m])), [preview]);
 
-  const handleOpenAdd = () => {
-    setEditSegment(null);
-    setFormData({
-      name: '',
-      description: '',
-      criteria: '',
-      customerCount: 25,
-      shareOfBase: 10,
-      avgValue: 1000000,
-      status: 'Active',
-      tags: 'ISO 9001, Enterprise',
-    });
+  const openForm = (seg) => {
+    setEditSegment(seg);
+    setFormData(seg
+      ? {
+          ...emptyForm,
+          ...Object.fromEntries(RULE_KEYS.map(k => [k, seg[k] ?? ''])),
+          name: seg.name,
+          description: seg.description || '',
+          status: seg.status || 'Active',
+          tags: Array.isArray(seg.tags) ? seg.tags.join(', ') : seg.tags || '',
+          accountIds: Array.isArray(seg.accountIds) ? seg.accountIds : [],
+        }
+      : emptyForm);
+    setAccountQuery('');
+    setFormError('');
     setModalOpen(true);
   };
+  const handleOpenAdd = () => openForm(null);
 
   // Quick Create menu / command palette open this form via ?action=new
   useQuickAction('new', handleOpenAdd);
 
-  const handleOpenEdit = (seg) => {
-    setEditSegment(seg);
-    setFormData({
-      name: seg.name,
-      description: seg.description,
-      criteria: seg.criteria,
-      customerCount: seg.customerCount,
-      shareOfBase: seg.shareOfBase,
-      avgValue: seg.avgValue,
-      status: seg.status,
-      tags: Array.isArray(seg.tags) ? seg.tags.join(', ') : seg.tags,
-    });
-    setModalOpen(true);
+  const togglePicked = (entry) => {
+    const member = previewById.get(entry.id);
+    setFormData(prev => ({
+      ...prev,
+      accountIds: member?.picked
+        // Also drops the id the company had before it got its own account record.
+        ? prev.accountIds.filter(id => id !== entry.id && id !== `deal:${entry.name.toLowerCase()}`)
+        : [...prev.accountIds, entry.id],
+    }));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const tagArray = formData.tags.split(',').map(t => t.trim()).filter(Boolean);
+    const { ruleMinValue: min, ruleMaxValue: max } = formData;
+    if (min !== '' && max !== '' && Number(min) > Number(max)) {
+      setFormError('The minimum deal value cannot be more than the maximum.');
+      return;
+    }
+    if (!hasRules(formData) && !formData.accountIds.length) {
+      setFormError('Set at least one rule or tick at least one account.');
+      return;
+    }
+    const data = {
+      ...formData,
+      ...Object.fromEntries(NUMBER_RULES.map(k => [k, formData[k] === '' ? '' : Number(formData[k])])),
+      tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean),
+      updatedAt: new Date().toISOString().split('T')[0],
+    };
 
     if (editSegment) {
-      setSegments(prev =>
-        prev.map(s =>
-          s.id === editSegment.id
-            ? {
-                ...s,
-                ...formData,
-                customerCount: Number(formData.customerCount),
-                shareOfBase: Number(formData.shareOfBase),
-                avgValue: Number(formData.avgValue),
-                tags: tagArray,
-                updatedAt: new Date().toISOString().split('T')[0],
-              }
-            : s
-        )
-      );
+      setSegments(prev => prev.map(s => (s.id === editSegment.id ? { ...s, ...data } : s)));
       addToast('Customer segment updated successfully!', 'success');
     } else {
-      const newSeg = {
-        id: `seg-${generateId()}`,
-        ...formData,
-        customerCount: Number(formData.customerCount),
-        shareOfBase: Number(formData.shareOfBase),
-        avgValue: Number(formData.avgValue),
-        tags: tagArray,
-        updatedAt: new Date().toISOString().split('T')[0],
-      };
-      setSegments(prev => [newSeg, ...prev]);
+      setSegments(prev => [{ id: `seg-${generateId()}`, ...data }, ...prev]);
       addToast('New customer segment created successfully!', 'success');
     }
     setModalOpen(false);
   };
+
+  // Imports hand back the calculated fields too; they are never stored.
+  const importSegments = (next) => setSegments(next.map(({ stats, rulesText, ...s }) => s));
 
   const handleDelete = () => {
     if (!deleteConfirm) return;
@@ -130,10 +159,11 @@ export default function CustomerSegments() {
     setDeleteConfirm(null);
   };
 
-  // KPIs
-  const totalAccounts = segments.reduce((sum, s) => sum + (s.customerCount || 0), 0);
-  const highestShare = [...segments].sort((a, b) => b.shareOfBase - a.shareOfBase)[0];
-  const avgOverallVal = segments.length ? Math.round(segments.reduce((acc, s) => acc + (s.avgValue || 0), 0) / segments.length) : 0;
+  // KPIs: an account in several segments counts once.
+  const classified = new Map(liveSegments.flatMap(s => s.stats.members.map(m => [m.id, m])));
+  const classifiedValue = [...classified.values()].reduce((sum, m) => sum + m.value, 0);
+  const avgAccountValue = classified.size ? Math.round(classifiedValue / classified.size) : 0;
+  const largest = [...liveSegments].sort((a, b) => b.stats.count - a.stats.count)[0];
 
   return (
     <div>
@@ -146,7 +176,7 @@ export default function CustomerSegments() {
         ]}
         actions={
           <div className="flex items-center gap-2">
-            <DataTransferActions entityType="segments" records={segments} setRecords={setSegments} filtered={filteredSegments} />
+            <DataTransferActions entityType="segments" records={liveSegments} setRecords={importSegments} filtered={filteredSegments} exportFields={EXPORT_FIELDS} />
             <button onClick={handleOpenAdd} className="btn-primary">
               <Plus size={16} /> Add Segment
             </button>
@@ -158,29 +188,29 @@ export default function CustomerSegments() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Active Segments"
-          value={segments.length}
-          subtitle="Cohort profiles active"
+          value={segments.filter(s => s.status === 'Active').length}
+          subtitle={`${segments.length} in total`}
           icon={Layers}
           iconColor="bg-primary-100 text-brand"
         />
         <StatCard
           title="Classified Accounts"
-          value={formatNumber(totalAccounts)}
-          subtitle="Clients segmented"
+          value={formatNumber(classified.size)}
+          subtitle={`of ${formatNumber(directory.length)} accounts`}
           icon={Users}
           iconColor="primrose"
         />
         <StatCard
-          title="Primary Cohort"
-          value={highestShare ? `${highestShare.shareOfBase}%` : 'N/A'}
-          subtitle={highestShare ? highestShare.name : 'No segments'}
+          title="Largest Segment"
+          value={largest?.stats.count ? `${largest.stats.share}%` : 'N/A'}
+          subtitle={largest?.stats.count ? largest.name : 'No accounts matched'}
           icon={TrendingUp}
           iconColor="bg-accent/10 text-accent"
         />
         <StatCard
-          title="Avg Segment ACV"
-          value={formatCurrency(avgOverallVal)}
-          subtitle="Contract annual value"
+          title="Avg Account Value"
+          value={formatCurrency(avgAccountValue)}
+          subtitle="Won and open deals"
           icon={CheckCircle}
           iconColor="bg-success/10 text-success"
         />
@@ -204,6 +234,7 @@ export default function CustomerSegments() {
                 { value: 'All', label: 'All Statuses' },
                 { value: 'Active', label: 'Active' },
                 { value: 'Inactive', label: 'Inactive' },
+                { value: 'Draft', label: 'Draft' },
               ]}
             />
           </div>
@@ -220,7 +251,7 @@ export default function CustomerSegments() {
             <div className="p-5">
               <div className="flex items-start justify-between gap-2 mb-3">
                 <span className="badge-primary text-2xs uppercase tracking-wider font-semibold">
-                  {segment.criteria}
+                  {segment.rulesText || (segment.accountIds?.length ? 'Hand-picked accounts' : 'No rules set')}
                 </span>
                 <StatusBadge status={segment.status} />
               </div>
@@ -231,28 +262,33 @@ export default function CustomerSegments() {
               <p className="text-xs text-gray-500 mt-1.5 line-clamp-2 leading-relaxed">
                 {segment.description}
               </p>
+              {!segment.rulesText && !segment.accountIds?.length && (
+                <p className="text-xs text-gray-500 mt-1.5">
+                  {segment.criteria ? `Earlier criteria: “${segment.criteria}”. ` : ''}Edit this segment to set rules or pick accounts.
+                </p>
+              )}
 
               {/* Progress bar of Base Share */}
               <div className="mt-4 pt-3 border-t border-gray-100">
                 <div className="flex justify-between items-center text-xs mb-1.5">
-                  <span className="text-gray-500 font-medium">Share of Total Base</span>
-                  <span className="font-semibold text-gray-800">{segment.shareOfBase}%</span>
+                  <span className="text-gray-500 font-medium">Share of all accounts</span>
+                  <span className="font-semibold text-gray-800">{segment.stats.share}%</span>
                 </div>
-                <ProgressBar value={segment.shareOfBase} size="sm" color="bg-primary" showLabel={false} />
+                <ProgressBar value={segment.stats.share} size="sm" color="bg-primary" showLabel={false} />
               </div>
 
               {/* Metrics */}
-              <div className="grid grid-cols-2 gap-2 mt-4 bg-gray-50/70 p-3 rounded-lg border border-gray-100">
+              <div className="grid grid-cols-3 gap-2 mt-4 bg-gray-50/70 p-3 rounded-lg border border-gray-100">
                 <div>
-                  <span className="text-[11px] text-gray-400 uppercase tracking-wide block">Clients</span>
-                  <span className="text-sm font-bold text-gray-800">{segment.customerCount}</span>
+                  <span className="text-[11px] text-gray-400 uppercase tracking-wide block">Accounts</span>
+                  <span className="text-sm font-bold text-gray-800">{segment.stats.count}</span>
                 </div>
-                <div>
-                  <span className="text-[11px] text-gray-400 uppercase tracking-wide block">Avg Value</span>
-                  <span className="text-sm font-bold text-brand truncate block">
-                    {formatCurrency(segment.avgValue)}
-                  </span>
-                </div>
+                {[['Open deals', segment.stats.open], ['Won', segment.stats.won]].map(([label, amount]) => (
+                  <div key={label} className="min-w-0">
+                    <span className="text-[11px] text-gray-400 uppercase tracking-wide block">{label}</span>
+                    <span className="text-sm font-bold text-brand truncate block" title={formatCurrency(amount)}>{formatCurrency(amount)}</span>
+                  </div>
+                ))}
               </div>
 
               {/* Tags */}
@@ -275,14 +311,14 @@ export default function CustomerSegments() {
               </span>
               <div className="flex items-center gap-1">
                 <button
-                  onClick={() => setViewSegment(segment)}
+                  onClick={() => setViewId(segment.id)}
                   className="p-1.5 text-gray-500 hover:text-brand hover:bg-gray-100 rounded-lg transition-colors"
                   title="View Segment Accounts"
                 >
                   <Eye size={15} />
                 </button>
                 <button
-                  onClick={() => handleOpenEdit(segment)}
+                  onClick={() => openForm(segment)}
                   className="p-1.5 text-gray-500 hover:text-info hover:bg-gray-100 rounded-lg transition-colors"
                   title="Edit Segment"
                 >
@@ -316,7 +352,7 @@ export default function CustomerSegments() {
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editSegment ? 'Edit Customer Segment' : 'Create Customer Segment'}
-        size="md"
+        size="lg"
         footer={
           <>
             <button className="btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
@@ -346,68 +382,83 @@ export default function CustomerSegments() {
               className="form-input"
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Key criteria, account behavioral traits..."
+              placeholder="What these accounts have in common..."
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="customerSegments-field-3" className="form-label">Criteria Rule *</label>
-              <input id="customerSegments-field-3"
-                type="text"
-                required
-                className="form-input"
-                value={formData.criteria}
-                onChange={(e) => setFormData({ ...formData, criteria: e.target.value })}
-                placeholder="e.g. Contract > 2M SAR"
-              />
+          <fieldset className="border border-gray-200 rounded-xl p-4">
+            <legend className="px-1 text-sm font-semibold text-gray-800">Rules</legend>
+            <p className="text-xs text-gray-500 mb-3">
+              Accounts that meet every rule you set join automatically. Deal value is won plus open deals.
+            </p>
+            {editSegment?.criteria && !hasRules(editSegment) && (
+              <p className="text-xs text-gray-600 mb-3">Earlier criteria: “{editSegment.criteria}”</p>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                ['ruleRelationship', 'Relationship', fieldOptions('ruleRelationship')],
+                ['ruleCategory', 'Category', fieldOptions('ruleCategory')],
+                ['ruleIndustry', 'Industry', distinct(accounts, 'industry')],
+                ['ruleCountry', 'Country', distinct(accounts, 'country')],
+                ['ruleDeals', 'Deals', DEAL_RULES],
+              ].map(([key, label, options]) => (
+                <div key={key}>
+                  <label htmlFor={`segment-${key}`} className="form-label">{label}</label>
+                  <select id={`segment-${key}`} className="form-select" value={formData[key]} onChange={(e) => setField(key, e.target.value)}>
+                    <option value="">Any</option>
+                    {/* Keep a saved value selectable even if no account has it any more. */}
+                    {[...new Set([...options, formData[key]].filter(Boolean))].map(o => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                </div>
+              ))}
+              <div className="grid grid-cols-2 gap-3">
+                {[['ruleMinValue', 'Min value (SAR)'], ['ruleMaxValue', 'Max value (SAR)']].map(([key, label]) => (
+                  <div key={key}>
+                    <label htmlFor={`segment-${key}`} className="form-label">{label}</label>
+                    <input id={`segment-${key}`} type="number" min="0" step="any" className="form-input" placeholder="Any" value={formData[key]} onChange={(e) => setField(key, e.target.value)} />
+                  </div>
+                ))}
+              </div>
             </div>
-            <div>
-              <label htmlFor="customerSegments-field-4" className="form-label">Status</label>
-              <select id="customerSegments-field-4"
-                className="form-select"
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-              >
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-              </select>
-            </div>
-          </div>
+          </fieldset>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="customerSegments-field-5" className="form-label">Accounts</label>
-              <input id="customerSegments-field-5"
-                type="number"
-                min="0"
-                className="form-input"
-                value={formData.customerCount}
-                onChange={(e) => setFormData({ ...formData, customerCount: e.target.value })}
-              />
+          <fieldset className="border border-gray-200 rounded-xl p-4">
+            <legend className="px-1 text-sm font-semibold text-gray-800">Accounts</legend>
+            <p className="text-sm text-gray-700 mb-3" aria-live="polite">
+              <strong>{preview.count}</strong> of {directory.length} accounts in this segment · {formatCurrency(preview.value)} in deals
+            </p>
+            <input
+              type="search"
+              className="form-input mb-2"
+              placeholder="Find an account to add by hand..."
+              aria-label="Find an account"
+              value={accountQuery}
+              onChange={(e) => setAccountQuery(e.target.value)}
+            />
+            <div className="max-h-52 overflow-y-auto divide-y divide-gray-100 border border-gray-200 rounded-lg">
+              {pickList.slice(0, 50).map(entry => {
+                const member = previewById.get(entry.id);
+                const byRule = !!member && !member.picked;
+                return (
+                  <label key={entry.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <input type="checkbox" checked={!!member} disabled={byRule} onChange={() => togglePicked(entry)} />
+                    <span className="flex-1 min-w-0 truncate text-gray-800">{entry.name}</span>
+                    <span className="text-xs text-gray-500 shrink-0">
+                      {byRule ? 'Matches rules · ' : ''}{formatCurrency(entry.value)}
+                    </span>
+                  </label>
+                );
+              })}
+              {!pickList.length && <p className="p-3 text-xs text-gray-500">No accounts found.</p>}
             </div>
-            <div>
-              <label htmlFor="customerSegments-field-6" className="form-label">Share (%)</label>
-              <input id="customerSegments-field-6"
-                type="number"
-                step="0.1"
-                min="0"
-                max="100"
-                className="form-input"
-                value={formData.shareOfBase}
-                onChange={(e) => setFormData({ ...formData, shareOfBase: e.target.value })}
-              />
-            </div>
-            <div>
-              <label htmlFor="customerSegments-field-7" className="form-label">Avg Value (SAR)</label>
-              <input id="customerSegments-field-7"
-                type="number"
-                min="0"
-                className="form-input"
-                value={formData.avgValue}
-                onChange={(e) => setFormData({ ...formData, avgValue: e.target.value })}
-              />
-            </div>
+            {pickList.length > 50 && <p className="text-xs text-gray-500 mt-2">Showing 50 of {pickList.length}. Search to find others.</p>}
+          </fieldset>
+
+          <div>
+            <label htmlFor="customerSegments-field-4" className="form-label">Status</label>
+            <select id="customerSegments-field-4" className="form-select" value={formData.status} onChange={(e) => setField('status', e.target.value)}>
+              {fieldOptions('status').map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
           </div>
 
           <div>
@@ -420,51 +471,60 @@ export default function CustomerSegments() {
               placeholder="e.g. Tier-1, Audit-Ready, GMP"
             />
           </div>
+          {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
         </form>
       </Modal>
 
       {/* View Segment Accounts Modal */}
       {viewSegment && (
         <Modal
-          isOpen={!!viewSegment}
-          onClose={() => setViewSegment(null)}
-          title={`Cohort: ${viewSegment.name}`}
+          isOpen
+          onClose={() => setViewId(null)}
+          title={viewSegment.name}
           size="lg"
           footer={
-            <button className="btn-secondary" onClick={() => setViewSegment(null)}>Close</button>
+            <button className="btn-secondary" onClick={() => setViewId(null)}>Close</button>
           }
         >
           <div className="space-y-4">
-            <div className="bg-primary-50 p-4 rounded-xl border border-primary-300/70 flex items-center justify-between">
+            <div className="bg-primary-50 p-4 rounded-xl border border-primary-300/70 flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs text-brand-strong font-medium">Filter Criteria</p>
-                <p className="text-sm font-semibold text-gray-800">{viewSegment.criteria}</p>
+                <p className="text-xs text-brand-strong font-medium">Rules</p>
+                <p className="text-sm font-semibold text-gray-800">{viewSegment.rulesText || 'None (hand-picked accounts only)'}</p>
               </div>
-              <div className="text-right">
-                <p className="text-xs text-gray-500">Segment Accounts</p>
-                <p className="text-lg font-bold text-gray-900">{viewSegment.customerCount}</p>
+              <div className="text-right shrink-0">
+                <p className="text-xs text-gray-500">Accounts</p>
+                <p className="text-lg font-bold text-gray-900">{viewSegment.stats.count}</p>
               </div>
             </div>
 
-            <p className="text-sm font-medium text-gray-700">Representative Clients in this Cohort:</p>
-            <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
-              {[
-                { name: 'Northwind Engineering Corp', rep: 'Marcus Lee', email: 'marcus.lee@northwind.com', val: 2400000 },
-                { name: 'PharmaCare International Labs', rep: 'Dr. Tariq Bashir', email: 'tariq@pharmacare.pk', val: 3500000 },
-                { name: 'Apex Industrial Instruments', rep: 'Nadia Khan', email: 'nadia@apexinstruments.pk', val: 1850000 },
-                { name: 'National Heavy Industries', rep: 'Kamran Siddiqui', email: 'kamran@nationalheavy.pk', val: 2900000 },
-              ].map((client, idx) => (
-                <div key={idx} className="p-3.5 flex items-center justify-between hover:bg-gray-50">
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">{client.name}</p>
-                    <p className="text-xs text-gray-500">{client.rep} • {client.email}</p>
+            {viewSegment.stats.count ? (
+              <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+                {viewSegment.stats.members.map(m => (
+                  <div key={m.id} className="p-3.5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      {m.account
+                        ? <Link to={`/crm/accounts?q=${encodeURIComponent(m.name)}`} className="text-sm font-semibold text-gray-900 hover:text-brand">{m.name}</Link>
+                        : <span className="text-sm font-semibold text-gray-900">{m.name}</span>}
+                      <p className="text-xs text-gray-500">
+                        {(m.account
+                          ? [m.account.industry, m.account.relationship]
+                          : ['On deals only, no account record yet']
+                        ).concat(m.picked ? 'Added by hand' : []).filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-semibold text-brand">{formatCurrency(m.value)}</p>
+                      {m.deals.length
+                        ? <Link to={`/sales-analytics/deals?q=${encodeURIComponent(m.name)}`} className="text-xs text-gray-500 underline hover:text-brand">{m.openDeals} open, {m.wonDeals} won</Link>
+                        : <p className="text-xs text-gray-500">No deals</p>}
+                    </div>
                   </div>
-                  <span className="text-sm font-semibold text-brand">
-                    {formatCurrency(client.val)}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-gray-500">No accounts match this segment yet.</p>
+            )}
           </div>
         </Modal>
       )}
@@ -475,7 +535,7 @@ export default function CustomerSegments() {
         onClose={() => setDeleteConfirm(null)}
         onConfirm={handleDelete}
         title="Delete Customer Segment"
-        message={`Are you sure you want to delete segment "${deleteConfirm?.name}"? Accounts will revert to unclassified status.`}
+        message={`Are you sure you want to delete segment "${deleteConfirm?.name}"? The accounts and their deals are kept.`}
       />
     </div>
   );

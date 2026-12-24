@@ -36,6 +36,13 @@ export default function useLocalStorage(key, initialValue) {
     };
     window.addEventListener(STORAGE_CHANGE_EVENT, sync);
     window.addEventListener('storage', sync);
+    // Pick up a write that landed between the first render and this subscription
+    // (e.g. a server load finishing while the page was mounting).
+    const latest = getStorageItem(key, null);
+    if (latest !== null && JSON.stringify(latest) !== JSON.stringify(valueRef.current)) {
+      valueRef.current = latest;
+      setStoredValue(latest);
+    }
     return () => {
       window.removeEventListener(STORAGE_CHANGE_EVENT, sync);
       window.removeEventListener('storage', sync);

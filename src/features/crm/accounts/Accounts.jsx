@@ -25,6 +25,7 @@ import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import { ENTITIES } from '../../../data/entities';
 import { formatCurrency, generateId } from '../../../utils/format';
+import { SuggestInput } from '../../sales-analytics/deals/DealFormModal';
 
 /**
  * Accounts — the organisations you sell to and work with, each with its
@@ -443,10 +444,7 @@ export default function Accounts() {
             </div>
             <div>
               <label htmlFor="accounts-industry" className="form-label">Industry *</label>
-              <input id="accounts-industry" type="text" list="accounts-industry-options" className="form-input" value={formData.industry} onChange={set('industry')} placeholder="e.g. Manufacturing" />
-              <datalist id="accounts-industry-options">
-                {industries.map(i => <option key={i} value={i} />)}
-              </datalist>
+              <SuggestInput id="accounts-industry" value={formData.industry} onChange={v => setFormData(prev => ({ ...prev, industry: v }))} options={industries} placeholder="e.g. Manufacturing" />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

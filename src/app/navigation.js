@@ -41,6 +41,7 @@ import {
   ClipboardList,
   Landmark,
   UserCog,
+  Crosshair,
 } from 'lucide-react';
 import { FOCUSED_CRM, VISIBLE_PAGES, isPathVisible } from './features';
 
@@ -104,6 +105,7 @@ export const allModuleSections = [
       { path: '/team/leaves', label: 'Leaves', icon: Plane },
       { path: '/team/reminders', label: 'Reminders', icon: BellRing },
       { path: '/team/daily-reports', label: 'Daily Reports', icon: ClipboardList },
+      { path: '/team/targets', label: 'Employee Targets', icon: Crosshair },
     ],
   },
   {

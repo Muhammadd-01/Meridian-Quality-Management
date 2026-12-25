@@ -5,6 +5,7 @@ import { useToast } from '../../../components/ui/Toast';
 import { normalizeQuote } from '../../../lib/quotes';
 import { DOC_ACCEPT, DOC_KINDS, checkDocument, fileSize, openDealDocument } from '../../../lib/dealDocuments';
 import { formatCurrency, formatDate } from '../../../utils/format';
+import { PO_STATUSES } from '../../../data/operationsData';
 
 /** "QT-2026-1234 · Acme · SAR 12,000" for a quotation. */
 export const quoteLabel = (q) => [q.quoteNumber || q.subject, q.accountName, formatCurrency(Number(q.grandTotal) || 0)].filter(Boolean).join(' · ');
@@ -107,7 +108,7 @@ export function AttachmentField({ kind, label, dealId, saved, change = {}, onCha
 }
 
 /**
- * The deal form's Proposal, Quotation and (for Closed Won deals) Purchase Order sections.
+ * The deal form's Proposal, Quotation and Purchase Order (status and number) sections.
  * `changes` holds the files chosen or removed; they are uploaded when the deal is saved.
  */
 export default function DealDocumentSections({ form, setForm, dealId, changes, setChanges, disabled }) {
@@ -153,27 +154,34 @@ export default function DealDocumentSections({ form, setForm, dealId, changes, s
         <AttachmentField label="Or upload an external quotation" {...field('quotation')} />
       </div>
 
-      {form.stage === 'Closed Won' && (
-        <>
-          <h4 className="font-semibold text-gray-800 text-xs">Purchase Order</h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-success/30 bg-success/5 p-3">
-            <div>
-              <label htmlFor="deals-field-poNumber" className="form-label">PO Number</label>
-              <input id="deals-field-poNumber"
-                type="text"
-                maxLength={100}
-                className="form-input"
-                value={form.poNumber || ''}
-                disabled={disabled}
-                onChange={(e) => setForm({ ...form, poNumber: e.target.value })}
-                placeholder="e.g. PO-2026-0458"
-              />
-              <p className="text-2xs text-gray-500 mt-1">Optional. Add it when the client's PO arrives.</p>
-            </div>
-            <AttachmentField label="PO Document" {...field('po')} />
-          </div>
-        </>
-      )}
+      <h4 className="font-semibold text-gray-800 text-xs">Purchase Order</h4>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="deals-field-poStatus" className="form-label">Purchase order</label>
+          <select id="deals-field-poStatus"
+            className="form-select"
+            value={form.poStatus || ''}
+            disabled={disabled}
+            onChange={(e) => setForm({ ...form, poStatus: e.target.value })}
+          >
+            <option value="">No purchase order</option>
+            {PO_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <p className="text-2xs text-gray-500 mt-1">The deal shows under this status on the Purchase Orders page.</p>
+        </div>
+        <div>
+          <label htmlFor="deals-field-poNumber" className="form-label">PO Code Number</label>
+          <input id="deals-field-poNumber"
+            type="text"
+            maxLength={100}
+            className="form-input"
+            value={form.poNumber || ''}
+            disabled={disabled}
+            onChange={(e) => setForm({ ...form, poNumber: e.target.value })}
+            placeholder="e.g. PO-2026-0458"
+          />
+        </div>
+      </div>
     </>
   );
 }

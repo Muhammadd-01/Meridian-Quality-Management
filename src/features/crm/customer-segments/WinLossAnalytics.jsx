@@ -114,7 +114,7 @@ export default function WinLossAnalytics({ directory, segments }) {
   const reset = () => { setFrom(''); setTo(''); setIndustry('all'); setSegmentId('all'); };
 
   return (
-    <section aria-labelledby="winloss-heading" className="mt-8 space-y-5">
+    <section aria-labelledby="winloss-heading" className="relative mt-8 space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div>
           <h2 id="winloss-heading" className="text-base font-bold text-gray-900">Win / loss by industry and segment</h2>

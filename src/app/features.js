@@ -44,6 +44,7 @@ export const VISIBLE_PAGES = [
   '/team/leaves',
   '/team/reminders',
   '/team/daily-reports',
+  '/team/targets',
   '/calendar',
   '/chat',
   '/reports',

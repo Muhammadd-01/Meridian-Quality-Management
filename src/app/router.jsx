@@ -72,6 +72,7 @@ const FollowUps = lazy(() => import('../features/team/FollowUps'));
 const Leaves = lazy(() => import('../features/team/Leaves'));
 const Reminders = lazy(() => import('../features/team/Reminders'));
 const DailyReports = lazy(() => import('../features/team/DailyReports'));
+const EmployeeTargets = lazy(() => import('../features/team/EmployeeTargets'));
 
 // Workspace (cross-module) Pages
 const Calendar = lazy(() => import('../features/calendar/Calendar'));
@@ -130,6 +131,7 @@ export default function AppRouter() {
           <Route path="/team/leaves" element={gate('/team/leaves', <Leaves />)} />
           <Route path="/team/reminders" element={gate('/team/reminders', <Reminders />)} />
           <Route path="/team/daily-reports" element={gate('/team/daily-reports', <DailyReports />)} />
+          <Route path="/team/targets" element={gate('/team/targets', <EmployeeTargets />)} />
 
           {/* Workspace */}
           <Route path="/calendar" element={gate('/calendar', <Calendar />)} />

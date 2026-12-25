@@ -33,7 +33,7 @@ import { latestFollowUp, recordedFollowUps } from '../../../lib/dealFollowUps';
 
 // Deal fields added for documents, the linked quotation and the purchase order.
 const emptyForm = {
-  ...emptyDealForm, quotationId: '', poNumber: '', proposalFile: null, quotationFile: null, poFile: null,
+  ...emptyDealForm, quotationId: '', poStatus: '', poNumber: '', proposalFile: null, quotationFile: null, poFile: null,
 };
 
 // Board columns from the reference. Saved stages are unchanged; each maps to one column.
@@ -562,10 +562,12 @@ function DealExtras({ deal, quotations, followUpData }) {
       {file('proposal', 'Proposal')}
       {row('Quotation', deal.quotationId ? (quote ? quoteLabel(quote) : 'Selected quotation is not available to you') : '—')}
       {file('quotation', 'External quotation')}
-      {(won || deal.poNumber || deal.poFile?.path) && (
+      {(won || deal.poStatus || deal.poNumber || deal.poFile?.path) && (
         <>
-          {row('PO number', deal.poNumber || (won ? 'Not added yet' : '—'))}
-          {file('po', 'PO document')}
+          {row('Purchase order', deal.poStatus || 'Not set')}
+          {row('PO code number', deal.poNumber || (won ? 'Not added yet' : '—'))}
+          {/* A PO file saved before uploads were replaced by the status stays openable. */}
+          {deal.poFile?.path && file('po', 'PO document')}
         </>
       )}
     </div>

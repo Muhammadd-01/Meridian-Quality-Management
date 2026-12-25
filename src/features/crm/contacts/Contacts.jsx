@@ -27,6 +27,7 @@ import { ENTITIES } from '../../../data/entities';
 import { contactStatuses } from '../../../data/contacts';
 import { formatCurrency, generateId } from '../../../utils/format';
 import { visibleTarget } from '../../../app/features';
+import { SuggestInput } from '../../sales-analytics/deals/DealFormModal';
 
 const norm = (s) => String(s ?? '').trim().toLowerCase();
 const initials = (name = '') =>
@@ -300,10 +301,7 @@ export default function Contacts() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="contacts-field-company" className="form-label">Company</label>
-              <input id="contacts-field-company" type="text" list="contacts-company-options" className="form-input" value={formData.company} onChange={set('company')} placeholder="Choose or type a company" />
-              <datalist id="contacts-company-options">
-                {companyNames.map(n => <option key={n} value={n} />)}
-              </datalist>
+              <SuggestInput id="contacts-field-company" value={formData.company} onChange={v => setFormData(prev => ({ ...prev, company: v }))} options={companyNames} placeholder="Choose or type a company" />
             </div>
             <div>
               <label htmlFor="contacts-field-status" className="form-label">Status</label>

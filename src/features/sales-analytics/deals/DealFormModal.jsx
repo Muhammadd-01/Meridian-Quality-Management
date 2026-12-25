@@ -257,9 +257,12 @@ export function useOwnerOptions() {
 export default function DealFormModal({ isOpen, onClose, onSubmit, title, submitLabel, form, setForm, intro = null, children = null, saving = false }) {
   const [deals] = useCollection('deals');
   const [contacts] = useCollection('contacts');
+  const [accounts] = useCollection('companies');
   const ownerNames = useOwnerOptions();
   // Existing names offered as suggestions; typing a new one still works.
   const dealNames = [...new Set(deals.map(d => d.name).filter(Boolean))].sort();
+  const accountNames = [...new Set([...accounts.map(a => (a.name || '').trim()), ...deals.map(d => (d.company || '').trim())].filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
   const contactNames = [...new Set([...contacts.map(c => c.name), ...deals.map(d => d.contact)].filter(Boolean))].sort();
 
   // Amount x probability, filled in as either changes; it can still be typed over.
@@ -347,7 +350,7 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
           {input('value', 'Amount (SAR)', { type: 'number', min: '0', onValue: v => setWithRevenue('value', v) })}
           {input('name', 'Deal Name *', { required: true, options: dealNames, placeholder: 'e.g. Apex Industrial — ISO 9001 Full Rollout' })}
           {input('expectedClose', 'Closing Date', { type: 'date' })}
-          {input('company', 'Account Name *', { required: true })}
+          {input('company', 'Account Name *', { required: true, options: accountNames, placeholder: 'Choose an account or type a new one' })}
           {dropdown('stage', 'Stage', DEAL_FORM_STAGES, setStage)}
           {dropdown('type', 'Type', DEAL_TYPES)}
           {input('probability', won ? 'Probability (%) · always 100 when won' : 'Probability (%)', { type: 'number', min: '0', max: '100', readOnly: won, onValue: v => setWithRevenue('probability', v) })}

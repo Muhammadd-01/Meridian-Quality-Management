@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { addDays, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 import {
   Plus, ShoppingCart, Hourglass, Wallet, PackageCheck, Search, Eye, Printer, MoreHorizontal, Pencil, Copy, Ban, Trash2,
-  Send, CheckCircle2, FileText, Truck, Check, X,
+  Send, CheckCircle2, FileText, Truck, Check, X, Handshake,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import Modal from '../../../components/ui/Modal';
@@ -14,9 +15,9 @@ import useQuickAction from '../../../hooks/useQuickAction';
 import { useSettings } from '../../../lib/settings';
 import { PO_STATUSES, poTotals } from '../../../data/operationsData';
 import { printPurchaseOrder } from '../../../utils/purchaseOrderPrint';
-import { generateId } from '../../../utils/format';
+import { formatDate, generateId } from '../../../utils/format';
 import { Pill, MiniStat, usePopover } from '../../team/teamUi';
-import ClientPurchaseOrders from './ClientPurchaseOrders';
+import { SuggestInput } from '../deals/DealFormModal';
 
 const money = (n) => `SAR ${Math.round(n).toLocaleString('en-US')}`;
 const compact = (n) => (n >= 1e6 ? `SAR ${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `SAR ${Math.round(n / 1e3)}K` : money(n));
@@ -37,6 +38,7 @@ export default function PurchaseOrders() {
   const [{ profile }] = useSettings();
   const [orders, setOrders] = useCollection('purchaseOrders');
   const [companies] = useCollection('companies');
+  const [deals] = useCollection('deals');
   const [status, setStatus] = useState('all');
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState(null);
@@ -63,7 +65,7 @@ export default function PurchaseOrders() {
   const suppliers = useMemo(() => [...new Set([
     ...companies.filter(c => c.relationship === 'Supplier').map(c => c.name),
     ...orders.map(o => o.supplier),
-  ])].sort(), [companies, orders]);
+  ].filter(Boolean))].sort(), [companies, orders]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -72,6 +74,17 @@ export default function PurchaseOrders() {
       .filter(o => !q || `${o.poNumber} ${o.supplier} ${o.supplierContact} ${o.items.map(i => i.description).join(' ')}`.toLowerCase().includes(q))
       .sort((a, b) => b.poNumber.localeCompare(a.poNumber));
   }, [orders, status, query]);
+
+  // Deals given a purchase order status on Deals → Edit Deal. Shown in the same tabs;
+  // they are edited on the deal and are not counted in the supplier-order cards above.
+  const poDeals = useMemo(() => deals.filter(d => PO_STATUSES.includes(d.poStatus)), [deals]);
+  const filteredDeals = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return poDeals
+      .filter(d => status === 'all' || d.poStatus === status)
+      .filter(d => !q || `${d.poNumber || ''} ${d.company || ''} ${d.name || ''} ${d.contact || ''}`.toLowerCase().includes(q))
+      .sort((a, b) => String(b.poNumber || '').localeCompare(String(a.poNumber || '')));
+  }, [poDeals, status, query]);
 
   const open = orders.filter(o => !['Received', 'Cancelled'].includes(o.status));
   const since = format(subDays(new Date(), 30), 'yyyy-MM-dd');
@@ -144,7 +157,7 @@ export default function PurchaseOrders() {
       {/* Status pipeline */}
       <div className="card p-2 mb-5 flex gap-1 overflow-x-auto">
         {['all', ...PO_STATUSES].map(s => {
-          const count = s === 'all' ? orders.length : orders.filter(o => o.status === s).length;
+          const count = s === 'all' ? orders.length + poDeals.length : orders.filter(o => o.status === s).length + poDeals.filter(d => d.poStatus === s).length;
           const active = status === s;
           return (
             <button key={s} type="button" onClick={() => setStatus(s)} className={`shrink-0 flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors ${active ? 'bg-teal-800 text-primrose shadow-glow-teal' : 'text-gray-600 hover:bg-gray-50'}`}>
@@ -159,7 +172,7 @@ export default function PurchaseOrders() {
         <div className="p-4 border-b border-[color:var(--border-subtle)]">
           <div className="relative max-w-md">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <input type="search" className="form-input !pl-9" placeholder="Search PO number, supplier or item…" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search purchase orders" />
+            <input type="search" className="form-input !pl-9" placeholder="Search PO number, supplier, client or item…" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search purchase orders" />
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -176,7 +189,7 @@ export default function PurchaseOrders() {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 && <tr><td colSpan={7} className="py-14 text-center text-gray-500">No purchase orders match.</td></tr>}
+              {filtered.length === 0 && filteredDeals.length === 0 && <tr><td colSpan={7} className="py-14 text-center text-gray-500">No purchase orders match.</td></tr>}
               {filtered.map(o => {
                 const t = poTotals(o);
                 const next = NEXT[o.status];
@@ -223,12 +236,31 @@ export default function PurchaseOrders() {
                   </tr>
                 );
               })}
+              {filteredDeals.map(d => (
+                <tr key={`deal-${d.id}`} className="border-t border-[color:var(--border-subtle)] hover:bg-gray-50 transition-colors">
+                  <td className="px-5 py-3.5">
+                    <Link to={`/sales-analytics/deals?q=${encodeURIComponent(d.name || '')}`} className="font-bold text-brand hover:underline">
+                      {String(d.poNumber || '').trim() || 'No PO number'}
+                    </Link>
+                    <p className="text-[11px] text-gray-500 flex items-center gap-1"><Handshake size={11} aria-hidden="true" /> Deal: {d.name}</p>
+                  </td>
+                  <td className="px-3 py-3.5">
+                    <p className="font-semibold text-gray-900">{d.company}</p>
+                    <p className="text-[11px] text-gray-500">{d.contact ? `${d.contact} · Client` : 'Client'}</p>
+                  </td>
+                  <td className="px-3 py-3.5 text-gray-700 whitespace-nowrap">{d.closedAt ? formatDate(d.closedAt) : '—'}</td>
+                  <td className="px-3 py-3.5 text-gray-500">—</td>
+                  <td className="px-3 py-3.5 text-right font-bold text-gray-900 whitespace-nowrap tabular-nums">{money(Number(d.value) || 0)}</td>
+                  <td className="px-3 py-3.5"><Pill tone={STATUS_TONE[d.poStatus]} dot>{d.poStatus}</Pill></td>
+                  <td className="px-5 py-3.5 text-right">
+                    <Link to={`/sales-analytics/deals?q=${encodeURIComponent(d.name || '')}`} className="btn-outline btn-xs !py-1.5 !px-2.5 whitespace-nowrap">Open deal</Link>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       </section>
-
-      <ClientPurchaseOrders />
 
       {/* Editor */}
       <Modal
@@ -254,8 +286,7 @@ export default function PurchaseOrders() {
               </div>
               <div className="md:col-span-2">
                 <label htmlFor="po-supplier" className="form-label">Supplier *</label>
-                <input id="po-supplier" list="po-suppliers" className="form-input" value={editor.supplier} onChange={e => setEditor(x => ({ ...x, supplier: e.target.value }))} placeholder="Start typing a supplier" />
-                <datalist id="po-suppliers">{suppliers.map(s => <option key={s} value={s} />)}</datalist>
+                <SuggestInput id="po-supplier" value={editor.supplier} onChange={v => setEditor(x => ({ ...x, supplier: v }))} options={suppliers} placeholder="Start typing a supplier" />
               </div>
               <div>
                 <label htmlFor="po-contact" className="form-label">Contact</label>

@@ -61,6 +61,7 @@ const CallCenter = lazy(() => import('../features/crm/call-center/CallCenter'));
 const Leads = lazy(() => import('../features/sales-analytics/leads/Leads'));
 const Deals = lazy(() => import('../features/sales-analytics/deals/Deals'));
 const Quotations = lazy(() => import('../features/sales-analytics/quotations/Quotations'));
+const Proposals = lazy(() => import('../features/sales-analytics/proposals/Proposals'));
 const Pipeline = lazy(() => import('../features/sales-analytics/pipeline/Pipeline'));
 // const LeadCapture = lazy(() => import('../features/sales-analytics/lead-capture/LeadCapture'));
 const PurchaseOrders = lazy(() => import('../features/sales-analytics/purchase-orders/PurchaseOrders'));
@@ -119,6 +120,7 @@ export default function AppRouter() {
           <Route path="/sales-analytics/leads" element={gate('/sales-analytics/leads', <Leads />)} />
           <Route path="/sales-analytics/deals" element={gate('/sales-analytics/deals', <Deals />)} />
           <Route path="/sales-analytics/quotations" element={gate('/sales-analytics/quotations', <Quotations />)} />
+          <Route path="/sales-analytics/proposals" element={gate('/sales-analytics/proposals', <Proposals />)} />
           <Route path="/sales-analytics/pipeline" element={gate('/sales-analytics/pipeline', <Pipeline />)} />
           {/* <Route path="/sales-analytics/lead-capture" element={gate('/sales-analytics/lead-capture', <LeadCapture />)} /> */}
           <Route path="/sales-analytics/purchase-orders" element={gate('/sales-analytics/purchase-orders', <PurchaseOrders />)} />

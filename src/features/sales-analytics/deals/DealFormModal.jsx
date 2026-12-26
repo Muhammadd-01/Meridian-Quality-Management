@@ -4,6 +4,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import Modal from '../../../components/ui/Modal';
 import useCollection from '../../../hooks/useCollection';
 import { useAuth } from '../../../lib/auth';
+import SegmentSelect from './SegmentSelect';
 import { api } from '../../../lib/api';
 
 export const DEAL_FORM_STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost'];
@@ -11,7 +12,7 @@ export const DEAL_FORM_STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation',
 export const emptyDealForm = {
   name: '', company: '', contact: '', owner: '', value: '', stage: 'Qualified', probability: 50,
   expectedClose: '', status: 'Active', tags: '', notes: '',
-  type: '', nextStep: '', forecastCategory: 'Pipeline', expectedRevenue: '',
+  type: '', nextStep: '', forecastCategory: 'Pipeline', expectedRevenue: '', segmentId: '',
 };
 
 export const DEAL_TYPES = ['', 'Aramco Audit', 'Consultancy', 'Training', 'Certification', 'Qiddiya Audit', 'NEOM Audit', 'Inspection', 'Outsourcing'];
@@ -360,7 +361,10 @@ export default function DealFormModal({ isOpen, onClose, onSubmit, title, submit
           {select('forecastCategory', 'Forecast Category', DEAL_FORECAST_CATEGORIES)}
         </div>
 
-        {input('tags', 'Tags (comma separated)')}
+        <div className="grid grid-cols-2 gap-3">
+          <SegmentSelect value={form.segmentId || ''} onChange={(segmentId) => setForm({ ...form, segmentId })} />
+          {input('tags', 'Tags (comma separated)')}
+        </div>
 
         {children}
 

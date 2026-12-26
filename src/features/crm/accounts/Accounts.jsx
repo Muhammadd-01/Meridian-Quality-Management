@@ -390,7 +390,7 @@ export default function Accounts() {
                       <td>
                         <div className="flex items-center gap-1">
                           <WhatsAppSendButton title={`Account: ${a.name}`} phone={a.phone} message={() => accountMessage(a, statsFor(a))} />
-                          <EmailSendButton title={`Account: ${a.name}`} to={a.email} name={a.contactPerson} subject={`Meridian × ${a.name}`} details={() => accountMessage(a, statsFor(a))} />
+                          <EmailSendButton title={`Account: ${a.name}`} company={a.name} to={a.email} name={a.contactPerson} subject={`Meridian × ${a.name}`} details={() => accountMessage(a, statsFor(a))} />
                           <button type="button" onClick={() => openView(a)} className="p-1.5 text-gray-500 hover:text-brand rounded-lg hover:bg-gray-100" aria-label={`View ${a.name}`} title="View account">
                             <Eye size={14} />
                           </button>

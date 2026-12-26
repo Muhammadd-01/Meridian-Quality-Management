@@ -81,12 +81,22 @@ export function matchesRules(segment, entry) {
   return (min === null || entry.value >= min) && (max === null || entry.value <= max);
 }
 
-/** Accounts in the segment: those meeting its rules plus those picked by hand. */
+/** Deals given this segment on the deal form (Deals or Pipeline → Edit → Segment). */
+export const inSegment = (deal, segment) => !!segment?.id && deal?.segmentId === segment.id;
+
+/**
+ * Accounts in the segment: those meeting its rules, those picked by hand, and the
+ * accounts of deals given this segment on the deal form.
+ */
 export function segmentMembers(segment, directory) {
   const picked = new Set(Array.isArray(segment?.accountIds) ? segment.accountIds : []);
   return directory
-    .map((e) => ({ ...e, picked: picked.has(e.id) || picked.has(dealKey(e.name)) }))
-    .filter((e) => e.picked || matchesRules(segment, e));
+    .map((e) => ({
+      ...e,
+      picked: picked.has(e.id) || picked.has(dealKey(e.name)),
+      viaDeal: e.deals.some((d) => inSegment(d, segment)),
+    }))
+    .filter((e) => e.picked || e.viaDeal || matchesRules(segment, e));
 }
 
 export function segmentStats(segment, directory) {
@@ -101,6 +111,8 @@ export function segmentStats(segment, directory) {
     won: sum('won'),
     value,
     average: members.length ? Math.round(value / members.length) : 0,
+    // Deals given this segment on the deal form.
+    deals: directory.flatMap((e) => e.deals.filter((d) => inSegment(d, segment))),
   };
 }
 
@@ -142,12 +154,19 @@ export function classifyDeals(directory, segments) {
     if (!segmentsOf.has(m.id)) segmentsOf.set(m.id, []);
     segmentsOf.get(m.id).push(s);
   }));
-  return directory.flatMap((e) => e.deals.map((deal) => ({
-    deal,
-    account: e.account,
-    industry: String(e.account?.industry ?? '').trim() || UNCLASSIFIED,
-    segments: segmentsOf.get(e.id) || [],
-  })));
+  const byId = new Map((segments || []).map((s) => [s.id, s]));
+  return directory.flatMap((e) => e.deals.map((deal) => {
+    const list = [...(segmentsOf.get(e.id) || [])];
+    // A deal given a segment on the deal form counts in it.
+    const own = deal.segmentId && byId.get(deal.segmentId);
+    if (own && !list.includes(own)) list.push(own);
+    return {
+      deal,
+      account: e.account,
+      industry: String(e.account?.industry ?? '').trim() || UNCLASSIFIED,
+      segments: list,
+    };
+  }));
 }
 
 const rate = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : null);

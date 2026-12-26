@@ -9,6 +9,7 @@ import { ENTITY_LIST } from '../data/entities';
 import { useToast } from '../components/ui/Toast';
 import { HOME_PATH } from '../app/features';
 import { can as roleCan } from './permissions';
+import { clearCrmUsers } from '../hooks/useCrmUsers';
 
 const REMOTE_ENTITIES = ENTITY_LIST.filter((e) => e.remote);
 const LAST_USER_KEY = 'mqm.auth.last-user';
@@ -115,6 +116,7 @@ export function AuthProvider({ children }) {
       // The local session is cleared regardless of whether the server call succeeds.
     }
     clearRemoteCaches(REMOTE_ENTITIES);
+    clearCrmUsers();
     clearSession('signed-out');
   }, []);
 

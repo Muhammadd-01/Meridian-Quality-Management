@@ -19,6 +19,8 @@ import useQuickAction from '../../../hooks/useQuickAction';
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import { generateId } from '../../../utils/format';
+import useCrmUsers from '../../../hooks/useCrmUsers';
+import { SuggestInput, SelectDropdown } from '../../sales-analytics/deals/DealFormModal';
 
 const activityTypeIcons = {
   Meeting: { icon: Users, color: 'bg-primary-100 text-brand border-primary-300/70' },
@@ -35,6 +37,13 @@ export default function Activities() {
     () => accounts.filter(a => String(a?.name ?? '').trim()).sort((a, b) => a.name.localeCompare(b.name)),
     [accounts]
   );
+  // Contacts for the Contact Person list, and CRM users for Assigned Consultant.
+  const [contacts] = useCollection('contacts');
+  const contactNames = useMemo(
+    () => [...new Set(contacts.map(c => String(c?.name ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [contacts]
+  );
+  const crmUsers = useCrmUsers();
   const accountById = useMemo(() => new Map(accounts.map(a => [a.id, a])), [accounts]);
   // The account's current name (it may have been renamed), else the name saved on the activity.
   const companyName = (act) => accountById.get(act.companyId)?.name || act.company || '';
@@ -74,7 +83,7 @@ export default function Activities() {
     company: '',
     companyId: '',
     contact: '',
-    assignedTo: 'Sarah Ahmed',
+    assignedTo: '',
     dateTime: '2026-10-18 10:00 AM',
     priority: 'Medium',
     status: 'Scheduled',
@@ -88,8 +97,8 @@ export default function Activities() {
       type: 'Meeting',
       company: '',
       companyId: '',
-      contact: 'Marcus Lee',
-      assignedTo: 'Sarah Ahmed',
+      contact: '',
+      assignedTo: '',
       dateTime: '2026-10-20 11:00 AM',
       priority: 'High',
       status: 'Scheduled',
@@ -426,12 +435,11 @@ export default function Activities() {
             </div>
             <div>
               <label htmlFor="activities-field-5" className="form-label">Contact Person</label>
-              <input id="activities-field-5"
-                type="text"
-                className="form-input"
-                value={formData.contact}
-                onChange={(e) => setFormData({ ...formData, contact: e.target.value })}
-                placeholder="e.g. Amelia Hart"
+              <SuggestInput id="activities-field-5"
+                value={formData.contact || ''}
+                onChange={(v) => setFormData({ ...formData, contact: v })}
+                options={contactNames}
+                placeholder="Choose or type a contact"
               />
             </div>
           </div>
@@ -449,12 +457,12 @@ export default function Activities() {
             </div>
             <div>
               <label htmlFor="activities-field-7" className="form-label">Assigned Consultant</label>
-              <input id="activities-field-7"
-                type="text"
-                className="form-input"
-                value={formData.assignedTo}
-                onChange={(e) => setFormData({ ...formData, assignedTo: e.target.value })}
-                placeholder="Sarah Ahmed"
+              <SelectDropdown id="activities-field-7"
+                value={formData.assignedTo || ''}
+                onChange={(v) => setFormData({ ...formData, assignedTo: v })}
+                // A consultant saved earlier who is no longer a CRM user stays selected until changed.
+                options={['', ...new Set([...(formData.assignedTo ? [formData.assignedTo] : []), ...crmUsers.map(u => u.fullName)])]}
+                emptyLabel="Not assigned"
               />
             </div>
           </div>

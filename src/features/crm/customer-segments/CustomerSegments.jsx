@@ -291,6 +291,11 @@ export default function CustomerSegments() {
                   </div>
                 ))}
               </div>
+              {segment.stats.deals.length > 0 && (
+                <p className="text-xs text-gray-600 mt-2">
+                  <span className="font-semibold text-gray-800">{segment.stats.deals.length}</span> deal{segment.stats.deals.length === 1 ? '' : 's'} given this segment
+                </p>
+              )}
 
               {/* Tags */}
               {segment.tags && segment.tags.length > 0 && (
@@ -514,7 +519,7 @@ export default function CustomerSegments() {
                         {(m.account
                           ? [m.account.industry, m.account.relationship]
                           : ['On deals only, no account record yet']
-                        ).concat(m.picked ? 'Added by hand' : []).filter(Boolean).join(' · ')}
+                        ).concat(m.picked ? 'Added by hand' : [], m.viaDeal ? 'From a deal in this segment' : []).filter(Boolean).join(' · ')}
                       </p>
                     </div>
                     <div className="text-right shrink-0">
@@ -529,6 +534,25 @@ export default function CustomerSegments() {
             ) : (
               <p className="text-sm text-gray-500">No accounts match this segment yet.</p>
             )}
+
+            <div>
+              <h3 className="text-sm font-bold text-gray-900 mb-2">Deals in this segment ({viewSegment.stats.deals.length})</h3>
+              {viewSegment.stats.deals.length ? (
+                <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+                  {viewSegment.stats.deals.map(d => (
+                    <div key={d.id} className="p-3.5 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <Link to={`/sales-analytics/deals?q=${encodeURIComponent(d.name || '')}`} className="text-sm font-semibold text-gray-900 hover:text-brand">{d.name}</Link>
+                        <p className="text-xs text-gray-500">{[d.company, d.stage].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <p className="text-sm font-semibold text-brand shrink-0">{formatCurrency(Number(d.value) || 0)}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500">No deals given this segment yet. Choose it on a deal: Deals or Pipeline → Edit → Segment.</p>
+              )}
+            </div>
           </div>
         </Modal>
       )}

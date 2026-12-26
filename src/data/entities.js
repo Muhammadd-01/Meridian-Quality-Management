@@ -173,7 +173,7 @@ export const ENTITIES = {
     remote: 'communications', // stored in Supabase via the API (/api/communications)
     seed: demo(initialCommunications),
     demoSeed: initialCommunications,
-    label: 'Calls & Emails',
+    label: 'Emails',
     singular: 'Communication',
     module: 'CRM',
     path: '/crm/calls-emails',
@@ -460,6 +460,7 @@ export const ENTITIES = {
     fields: [
       { key: 'title', label: 'Task', required: true },
       { key: 'department', label: 'Department', required: true },
+      { key: 'owner', label: 'Owner' },
       { key: 'assignee', label: 'Assignee' },
       { key: 'date', label: 'Date', type: 'date', required: true },
       { key: 'dueTime', label: 'Due Time' },

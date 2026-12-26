@@ -152,6 +152,9 @@ as $$
              else r -> 'extra' ->> 'assignee'
            end as n
     union all
+    -- a daily task is also for its owner (daily-task-assignments.sql)
+    select r -> 'extra' ->> 'owner' where p_table = 'daily_tasks'
+    union all
     select jsonb_array_elements_text(case when p_table = 'chat_conversations'
                                            and jsonb_typeof(r -> 'extra' -> 'members') = 'array'
                                           then r -> 'extra' -> 'members' else '[]'::jsonb end)
@@ -239,6 +242,9 @@ begin
         when 'tasks' then 'assigned_to = $2'
         when 'follow_ups' then 'owner = $2'
         when 'work_schedules' then 'extra = jsonb_set(r.extra, ''{member}'', to_jsonb($2))'
+        when 'daily_tasks' then 'extra = r.extra || jsonb_strip_nulls(jsonb_build_object(
+            ''assignee'', case when public.person_key(r.extra ->> ''assignee'') = $3 then to_jsonb($2) end,
+            ''owner'', case when public.person_key(r.extra ->> ''owner'') = $3 then to_jsonb($2) end))'
         when 'chat_conversations' then 'extra = jsonb_set(r.extra, ''{members}'', (
             select jsonb_agg(case when public.person_key(m.v) = $3 then to_jsonb($2) else to_jsonb(m.v) end order by m.n)
             from jsonb_array_elements_text(r.extra -> ''members'') with ordinality m(v, n)))'

@@ -376,7 +376,7 @@ export default function Leads() {
                         </button>
                       )}
                       <WhatsAppSendButton title={`Lead: ${l.contactName}`} phone={l.phone} message={() => leadMessage(l)} />
-                      <EmailSendButton title={`Lead: ${l.contactName}`} to={l.email} name={l.contactName} subject={`Following up: ${l.company || 'your enquiry'}`} details={() => leadMessage(l)} />
+                      <EmailSendButton title={`Lead: ${l.contactName}`} company={l.company} to={l.email} name={l.contactName} subject={`Following up: ${l.company || 'your enquiry'}`} details={() => leadMessage(l)} />
                       <button
                         onClick={() => setViewLead(l)}
                         className="p-1 text-gray-400 hover:text-brand rounded"

@@ -370,7 +370,7 @@ export default function Deals() {
                             </>
                           )}
                           <WhatsAppSendButton title={`Deal: ${d.name}`} phone={contactPhone(d)} message={() => dealMessage(d)} />
-                          <EmailSendButton title={`Deal: ${d.name}`} to={contactOf(d)?.email} name={d.contact} subject={d.name} details={() => dealMessage(d)} />
+                          <EmailSendButton title={`Deal: ${d.name}`} company={d.company} to={contactOf(d)?.email} name={d.contact} subject={d.name} details={() => dealMessage(d)} />
                           <button
                             onClick={() => setViewDeal(d)}
                             className="p-1 text-gray-400 hover:text-brand rounded"

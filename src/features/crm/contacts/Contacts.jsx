@@ -240,7 +240,7 @@ export default function Contacts() {
                     <td>
                       <div className="flex items-center gap-1">
                         <WhatsAppSendButton title={`Contact: ${c.name}`} phone={c.phone} message={() => contactMessage(c)} />
-                        <EmailSendButton title={`Contact: ${c.name}`} to={c.email} name={c.name} subject={c.company ? `Meridian × ${c.company}` : 'Hello from Meridian'} details={() => contactMessage(c)} />
+                        <EmailSendButton title={`Contact: ${c.name}`} company={c.company} to={c.email} name={c.name} subject={c.company ? `Meridian × ${c.company}` : 'Hello from Meridian'} details={() => contactMessage(c)} />
                         <button type="button" onClick={() => setViewContact(c)} className="p-1.5 text-gray-500 hover:text-brand rounded-lg hover:bg-gray-100" aria-label={`View ${c.name}`} title="View Details">
                           <Eye size={14} />
                         </button>

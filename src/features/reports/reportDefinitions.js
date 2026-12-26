@@ -55,7 +55,7 @@ export const REPORTS = [
     module: 'CRM',
     title: 'Communications by owner',
     description: 'Call and email volume per team member, split by direction.',
-    formula: 'Count of Calls & Emails records grouped by owner.',
+    formula: 'Count of communication records (emails, and calls logged before the Call Center) grouped by owner.',
     entities: ['communications'],
     dateField: { entity: 'communications', field: 'dateTime' },
     build: ({ communications }) => {

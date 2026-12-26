@@ -19,7 +19,7 @@ export const ROUTE_META = {
   '/crm/companies': { title: 'Companies', description: 'Account directory with contacts, spend, related leads, deals, quotations, projects and a timeline of interactions.' },
   '/crm/contacts': { title: 'Contacts', description: 'People directory linked to companies, leads, deals and the history of activities, calls and emails.' },
   '/crm/activities': { title: 'Activities', description: 'Meetings, calls, emails and follow-up tasks with priority, owner and one-click completion.' },
-  '/crm/calls-emails': { title: 'Calls & Emails', description: 'Communication log of inbound and outbound calls and emails with each account.' },
+  '/crm/calls-emails': { title: 'Emails', description: 'Emails sent from the CRM and emails logged by hand, with each account.' },
   '/projects': { title: 'Projects', description: 'Client engagements with task progress, budget, project lead, milestones and filters by status, priority and lead.' },
   '/projects/tasks': { title: 'Tasks', description: 'Deliverables with priority, progress, logged hours, due dates, subtasks, comments and bulk actions.' },
   '/projects/team': { title: 'Team', description: 'Consultants and auditors with roles, departments, workload, projects and active tasks.' },

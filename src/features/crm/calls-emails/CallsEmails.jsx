@@ -18,30 +18,44 @@ import DataTransferActions from '../../../components/data-transfer/DataTransferA
 import useSearch from '../../../hooks/useSearch';
 import usePagination from '../../../hooks/usePagination';
 import { generateId } from '../../../utils/format';
+import { useAuth } from '../../../lib/auth';
+import { ComposeDialog } from '../../../components/email/EmailSendButton';
 
+/**
+ * Emails: every email sent from the CRM (from any page's envelope button or
+ * Compose here) and emails logged by hand. Calls are logged in the Call Center.
+ * Older call records stay saved; they are not shown on this page.
+ */
 export default function CallsEmails() {
+  const { user } = useAuth();
   const [comms, setComms] = useCollection('communications');
-  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'calls' | 'emails'
+  const emails = useMemo(() => comms.filter(c => c.type === 'Email'), [comms]);
+  // Import and export only touch emails; any other records are kept as they are.
+  const setEmails = (next) => setComms(prev => {
+    const list = typeof next === 'function' ? next(prev.filter(c => c.type === 'Email')) : next;
+    return [...prev.filter(c => c.type !== 'Email'), ...list.map(c => ({ ...c, type: 'Email' }))];
+  });
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'crm' (sent from the CRM) | 'logged'
   const [directionFilter, setDirectionFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [logCallModal, setLogCallModal] = useState(false);
+  const [composeOpen, setComposeOpen] = useState(false);
   const [composeEmailModal, setComposeEmailModal] = useState(false);
   const [viewItem, setViewItem] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const addToast = useToast();
 
   // Search
-  const { query, setQuery, filtered: searchFiltered } = useSearch(comms, ['contact', 'company', 'subject', 'notes', 'owner']);
+  const { query, setQuery, filtered: searchFiltered } = useSearch(emails, ['contact', 'company', 'subject', 'notes', 'owner', 'to']);
 
   // Filters + Tab
   const filteredComms = useMemo(() => {
     return searchFiltered.filter(c => {
       const matchTab =
         activeTab === 'all' ||
-        (activeTab === 'calls' && c.type === 'Call') ||
-        (activeTab === 'emails' && c.type === 'Email');
+        (activeTab === 'crm' && c.sentFromCrm) ||
+        (activeTab === 'logged' && !c.sentFromCrm);
       const matchDir = directionFilter === 'All' || c.direction === directionFilter;
-      const matchStatus = statusFilter === 'All' || c.status.toLowerCase() === statusFilter.toLowerCase();
+      const matchStatus = statusFilter === 'All' || String(c.status || '').toLowerCase() === statusFilter.toLowerCase();
       return matchTab && matchDir && matchStatus;
     });
   }, [searchFiltered, activeTab, directionFilter, statusFilter]);
@@ -49,47 +63,16 @@ export default function CallsEmails() {
   // Pagination
   const pagination = usePagination(filteredComms, 7);
 
-  // Call form state
-  const [callData, setCallData] = useState({
-    contact: '',
-    company: '',
-    direction: 'Outbound',
-    duration: '10m 00s',
-    owner: 'Sarah Ahmed',
-    status: 'Completed',
-    subject: '',
-    notes: '',
-  });
-
   // Email form state
   const [emailData, setEmailData] = useState({
     contact: '',
     company: '',
     direction: 'Outbound',
-    owner: 'Sarah Ahmed',
+    owner: '',
     status: 'Delivered',
     subject: '',
     notes: '',
   });
-
-  const handleSaveCall = (e) => {
-    e.preventDefault();
-    const newCall = {
-      id: `comm-${generateId()}`,
-      type: 'Call',
-      ...callData,
-      dateTime: new Date().toLocaleString('en-US', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
-    setComms(prev => [newCall, ...prev]);
-    addToast('Call record logged successfully!', 'success');
-    setLogCallModal(false);
-  };
 
   const handleSendEmail = (e) => {
     e.preventDefault();
@@ -97,6 +80,7 @@ export default function CallsEmails() {
       id: `comm-${generateId()}`,
       type: 'Email',
       ...emailData,
+      owner: emailData.owner || user?.fullName || '',
       duration: 'N/A',
       dateTime: new Date().toLocaleString('en-US', {
         year: 'numeric',
@@ -107,40 +91,40 @@ export default function CallsEmails() {
       }),
     };
     setComms(prev => [newEmail, ...prev]);
-    addToast('Email logged to the communication history. It was not sent — no email service is configured.', 'info', 5000);
+    addToast('Email logged. It was only recorded here, not sent. Use Compose Email to send one.', 'info', 5000);
     setComposeEmailModal(false);
   };
 
   const handleDelete = () => {
     if (!deleteConfirm) return;
     setComms(prev => prev.filter(c => c.id !== deleteConfirm.id));
-    addToast('Communication record removed.', 'success');
+    addToast('Email record removed.', 'success');
     setDeleteConfirm(null);
   };
 
   // KPIs
-  const totalCalls = comms.filter(c => c.type === 'Call').length;
-  const totalEmails = comms.filter(c => c.type === 'Email').length;
-  const outboundCount = comms.filter(c => c.direction === 'Outbound').length;
-  const inboundCount = comms.filter(c => c.direction === 'Inbound').length;
+  const sentFromCrm = emails.filter(c => c.sentFromCrm).length;
+  const loggedCount = emails.length - sentFromCrm;
+  const outboundCount = emails.filter(c => c.direction === 'Outbound').length;
+  const inboundCount = emails.filter(c => c.direction === 'Inbound').length;
 
   return (
     <div>
       <PageHeader
-        title="Calls & Emails"
-        subtitle="Unified audit communications record tracking phone consults, advisory emails, and client responses."
+        title="Emails"
+        subtitle="Every email sent from the CRM is kept here, with emails you log by hand. Calls are logged in the Call Center."
         breadcrumbs={[
           { label: 'CRM', href: '/crm' },
-          { label: 'Calls & Emails' },
+          { label: 'Emails' },
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <DataTransferActions entityType="communications" records={comms} setRecords={setComms} filtered={filteredComms} />
-            <button onClick={() => setLogCallModal(true)} className="btn-outline">
-              <Phone size={15} /> Log Call
+            <DataTransferActions entityType="communications" records={emails} setRecords={setEmails} filtered={filteredComms} />
+            <button onClick={() => setComposeEmailModal(true)} className="btn-outline">
+              <Plus size={15} /> Log Email
             </button>
-            <button onClick={() => setComposeEmailModal(true)} className="btn-primary">
-              <Send size={15} /> Log Email
+            <button onClick={() => setComposeOpen(true)} className="btn-primary">
+              <Send size={15} /> Compose Email
             </button>
           </div>
         }
@@ -149,23 +133,23 @@ export default function CallsEmails() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
-          title="Total Communications"
-          value={comms.length}
-          subtitle="Calls and emails combined"
+          title="Total Emails"
+          value={emails.length}
+          subtitle="Sent and logged"
           icon={MessageSquare}
           iconColor="bg-primary-100 text-brand"
         />
         <StatCard
-          title="Phone Logs"
-          value={totalCalls}
-          subtitle="Audio consultations"
-          icon={PhoneCall}
+          title="Sent from the CRM"
+          value={sentFromCrm}
+          subtitle="From your connected mailbox"
+          icon={Send}
           iconColor="primrose"
         />
         <StatCard
-          title="Emails Sent/Received"
-          value={totalEmails}
-          subtitle="Direct client messages"
+          title="Logged by hand"
+          value={loggedCount}
+          subtitle="Recorded, not sent from here"
           icon={Mail}
           iconColor="bg-accent/10 text-accent"
         />
@@ -188,27 +172,27 @@ export default function CallsEmails() {
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
-          All Communications ({comms.length})
+          All Emails ({emails.length})
         </button>
         <button
-          onClick={() => setActiveTab('calls')}
+          onClick={() => setActiveTab('crm')}
           className={`pb-3 px-3 text-sm font-semibold transition-colors border-b-2 flex items-center gap-1.5 ${
-            activeTab === 'calls'
+            activeTab === 'crm'
               ? 'border-primary-400 text-brand-strong'
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
-          <Phone size={14} /> Calls ({totalCalls})
+          <Send size={14} /> Sent from the CRM ({sentFromCrm})
         </button>
         <button
-          onClick={() => setActiveTab('emails')}
+          onClick={() => setActiveTab('logged')}
           className={`pb-3 px-3 text-sm font-semibold transition-colors border-b-2 flex items-center gap-1.5 ${
-            activeTab === 'emails'
+            activeTab === 'logged'
               ? 'border-primary-400 text-brand-strong'
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
-          <Mail size={14} /> Emails ({totalEmails})
+          <Mail size={14} /> Logged by hand ({loggedCount})
         </button>
       </div>
 
@@ -237,10 +221,9 @@ export default function CallsEmails() {
               onChange={setStatusFilter}
               options={[
                 { value: 'All', label: 'All Statuses' },
-                { value: 'Completed', label: 'Completed' },
+                { value: 'Sent', label: 'Sent' },
                 { value: 'Delivered', label: 'Delivered' },
                 { value: 'Read', label: 'Read' },
-                { value: 'Voicemail', label: 'Voicemail' },
               ]}
             />
           </div>
@@ -256,8 +239,8 @@ export default function CallsEmails() {
                 <th>Channel & Type</th>
                 <th>Recipient / Account</th>
                 <th>Subject & Notes Excerpt</th>
-                <th>Duration / Stat</th>
-                <th>Consultant</th>
+                <th>Status</th>
+                <th>Sent / logged by</th>
                 <th>Timestamp</th>
                 <th className="w-20">Actions</th>
               </tr>
@@ -345,107 +328,9 @@ export default function CallsEmails() {
         endIndex={pagination.endIndex}
       />
 
-      {/* Log Call Modal */}
-      <Modal
-        isOpen={logCallModal}
-        onClose={() => setLogCallModal(false)}
-        title="Log Phone Consultation"
-        size="md"
-        footer={
-          <>
-            <button className="btn-secondary" onClick={() => setLogCallModal(false)}>Cancel</button>
-            <button type="submit" form="callsEmails-saveCall-form" className="btn-primary">Save Log</button>
-          </>
-        }
-      >
-        <form id="callsEmails-saveCall-form" onSubmit={handleSaveCall} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="callsEmails-field-1" className="form-label">Contact Person *</label>
-              <input id="callsEmails-field-1"
-                type="text"
-                required
-                className="form-input"
-                value={callData.contact}
-                onChange={(e) => setCallData({ ...callData, contact: e.target.value })}
-                placeholder="Marcus Lee"
-              />
-            </div>
-            <div>
-              <label htmlFor="callsEmails-field-2" className="form-label">Organization *</label>
-              <input id="callsEmails-field-2"
-                type="text"
-                required
-                className="form-input"
-                value={callData.company}
-                onChange={(e) => setCallData({ ...callData, company: e.target.value })}
-                placeholder="Northwind Engineering Corp"
-              />
-            </div>
-          </div>
+      {composeOpen && <ComposeDialog title="Email" onClose={() => setComposeOpen(false)} />}
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="callsEmails-field-3" className="form-label">Direction</label>
-              <select id="callsEmails-field-3"
-                className="form-select"
-                value={callData.direction}
-                onChange={(e) => setCallData({ ...callData, direction: e.target.value })}
-              >
-                <option value="Outbound">Outbound</option>
-                <option value="Inbound">Inbound</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="callsEmails-field-4" className="form-label">Call Duration</label>
-              <input id="callsEmails-field-4"
-                type="text"
-                className="form-input"
-                value={callData.duration}
-                onChange={(e) => setCallData({ ...callData, duration: e.target.value })}
-                placeholder="15m 30s"
-              />
-            </div>
-            <div>
-              <label htmlFor="callsEmails-field-5" className="form-label">Outcome Status</label>
-              <select id="callsEmails-field-5"
-                className="form-select"
-                value={callData.status}
-                onChange={(e) => setCallData({ ...callData, status: e.target.value })}
-              >
-                <option value="Completed">Completed</option>
-                <option value="Voicemail">Voicemail</option>
-                <option value="No Answer">No Answer</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="callsEmails-field-6" className="form-label">Call Purpose / Subject *</label>
-            <input id="callsEmails-field-6"
-              type="text"
-              required
-              className="form-input"
-              value={callData.subject}
-              onChange={(e) => setCallData({ ...callData, subject: e.target.value })}
-              placeholder="e.g. Audit schedule confirmation"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="callsEmails-field-7" className="form-label">Consultant Notes & Follow-ups</label>
-            <textarea id="callsEmails-field-7"
-              rows={3}
-              className="form-input"
-              value={callData.notes}
-              onChange={(e) => setCallData({ ...callData, notes: e.target.value })}
-              placeholder="Summary of agreements, next steps..."
-            />
-          </div>
-        </form>
-      </Modal>
-
-      {/* Compose Email Modal */}
+      {/* Log Email Modal */}
       <Modal
         isOpen={composeEmailModal}
         onClose={() => setComposeEmailModal(false)}
@@ -534,13 +419,22 @@ export default function CallsEmails() {
                 <span className="text-xs text-gray-500 block">{viewItem.company}</span>
               </div>
               <div className="text-right">
-                <span className="text-2xs text-gray-400 uppercase tracking-wide block">Channel</span>
+                <span className="text-2xs text-gray-400 uppercase tracking-wide block">Status</span>
                 <StatusBadge status={viewItem.status} />
               </div>
             </div>
 
+            {(viewItem.to || viewItem.from) && (
+              <div className="text-xs text-gray-600 space-y-0.5">
+                {viewItem.from && <p><span className="text-gray-400">From:</span> {viewItem.from}</p>}
+                {viewItem.to && <p><span className="text-gray-400">To:</span> {viewItem.to}</p>}
+                {viewItem.cc && <p><span className="text-gray-400">Cc:</span> {viewItem.cc}</p>}
+                {viewItem.sentFromCrm && <p className="text-success-700 font-semibold">Sent from the CRM</p>}
+              </div>
+            )}
+
             <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-              <span className="text-xs font-semibold text-gray-700 block mb-1">Content & Notes:</span>
+              <span className="text-xs font-semibold text-gray-700 block mb-1">{viewItem.sentFromCrm ? 'Message:' : 'Content & Notes:'}</span>
               <p className="text-xs text-gray-600 whitespace-pre-line leading-relaxed">{viewItem.notes}</p>
             </div>
 
@@ -557,8 +451,8 @@ export default function CallsEmails() {
         isOpen={!!deleteConfirm}
         onClose={() => setDeleteConfirm(null)}
         onConfirm={handleDelete}
-        title="Remove Communication Log"
-        message={`Are you sure you want to delete this communication record with ${deleteConfirm?.contact}?`}
+        title="Remove Email Record"
+        message={`Delete this email record with ${deleteConfirm?.contact}? Only the record here is removed; a sent email stays sent.`}
       />
     </div>
   );

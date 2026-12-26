@@ -3,6 +3,7 @@
  * command palette, so every surface lists the same, valid routes.
  */
 import {
+  FolderKanban,
   LayoutDashboard,
   GanttChartSquare,
   Users,
@@ -14,7 +15,6 @@ import {
   PieChart,
   Building2,
   Contact,
-  PhoneCall,
   Activity,
   BookOpen,
   HelpCircle,
@@ -68,7 +68,7 @@ export const allModuleSections = [
       { path: '/crm/companies', label: 'Companies', icon: Building2 },
       { path: '/crm/contacts', label: 'Contacts', icon: Contact },
       { path: '/crm/activities', label: 'Activities', icon: Activity },
-      { path: '/crm/calls-emails', label: 'Calls & Emails', icon: PhoneCall },
+      { path: '/crm/calls-emails', label: 'Emails', icon: Mail },
       { path: '/crm/bulk-email', label: 'Bulk Email', icon: Mail },
       { path: '/crm/call-center', label: 'Call Center', icon: Phone, badge: 'NEW' },
     ],
@@ -90,6 +90,7 @@ export const allModuleSections = [
       { path: '/sales-analytics/leads', label: 'Leads', icon: Target },
       { path: '/sales-analytics/deals', label: 'Deals', icon: DollarSign },
       { path: '/sales-analytics/quotations', label: 'Quotations', icon: FileSpreadsheet },
+      { path: '/sales-analytics/proposals', label: 'Proposals', icon: FolderKanban },
       { path: '/sales-analytics/pipeline', label: 'Pipeline', icon: GitBranch },
       // { path: '/sales-analytics/lead-capture', label: 'Social Lead Capture', icon: Magnet, badge: 'NEW' },
       { path: '/sales-analytics/purchase-orders', label: 'Purchase Orders', icon: ShoppingCart },

@@ -21,6 +21,7 @@ import usePagination from '../../../hooks/usePagination';
 import { useAuth } from '../../../lib/auth';
 import { api } from '../../../lib/api';
 import { formatDate, generateId } from '../../../utils/format';
+import { SelectDropdown, SuggestInput } from '../../sales-analytics/deals/DealFormModal';
 
 const DEFAULT_DEPARTMENTS = [
   'Quality Assurance',
@@ -28,6 +29,12 @@ const DEFAULT_DEPARTMENTS = [
   'Quality Management',
   'Process Engineering',
 ];
+
+/** Employees under a manager (records saved before this kept them as co-team members). */
+const assignedEmployees = (m) => {
+  if (Array.isArray(m?.employees)) return m.employees;
+  return Array.isArray(m?.coMembers) ? m.coMembers : [];
+};
 
 export default function Team() {
   const [team, setTeam] = useCollection('team');
@@ -37,8 +44,10 @@ export default function Team() {
   const [editMember, setEditMember] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const addToast = useToast();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canManageMembers = can('records.delete');
+  // Everyone sees every team record; only its creator edits it (team-visible-to-all.sql).
+  const isMine = (m) => !m.createdBy || m.createdBy === user?.id;
   const canListUsers = can('users.view');
   const [appEmployees, setAppEmployees] = useState([]);
 
@@ -56,6 +65,15 @@ export default function Team() {
       .catch(() => {});
     return () => { live = false; };
   }, [canListUsers]);
+
+  // Managers lead a team; employees are assigned under them.
+  const managers = useMemo(() => appEmployees.filter(u => u.appRole === 'Manager'), [appEmployees]);
+  const employeeUsers = useMemo(() => appEmployees.filter(u => u.appRole === 'Employee'), [appEmployees]);
+  // Role titles already in use, offered in the Role Title list (a new one can still be typed).
+  const roleTitles = useMemo(() => [...new Set([
+    ...team.map(m => String(m.role || '').trim()),
+    ...appEmployees.map(u => String(u.jobTitle || '').trim()),
+  ].filter(Boolean))].sort((a, b) => a.localeCompare(b)), [team, appEmployees]);
 
   const departments = useMemo(() => {
     const extra = team.map(m => m.department).filter(d => d && !DEFAULT_DEPARTMENTS.includes(d));
@@ -96,8 +114,17 @@ export default function Team() {
     activeTasks: 4,
     workload: 65,
     status: 'Active',
-    coMembers: [],
+    employees: [],
   });
+
+  // Employee users, plus anyone already assigned who is not an employee user now.
+  const employeeListFor = (form) => {
+    const listed = employeeUsers.filter(u => u.fullName !== form.name);
+    const extra = (form.employees || [])
+      .filter(n => !listed.some(u => u.fullName === n))
+      .map(n => ({ fullName: n }));
+    return [...listed, ...extra];
+  };
 
   const handleOpenAdd = () => {
     if (!canManageMembers) return;
@@ -112,7 +139,7 @@ export default function Team() {
       activeTasks: 2,
       workload: 50,
       status: 'Active',
-      coMembers: [],
+      employees: [],
     });
     setModalOpen(true);
   };
@@ -124,7 +151,7 @@ export default function Team() {
     setEditMember(m);
     setFormData({
       ...m,
-      coMembers: Array.isArray(m.coMembers) ? m.coMembers : [],
+      employees: assignedEmployees(m),
     });
     setModalOpen(true);
   };
@@ -137,17 +164,17 @@ export default function Team() {
       role: matched?.jobTitle || prev.role,
       email: matched?.email || prev.email,
       phone: matched?.phone || prev.phone,
-      coMembers: (prev.coMembers || []).filter(n => n !== selectedName),
+      employees: (prev.employees || []).filter(n => n !== selectedName),
     }));
   };
 
-  const toggleCoMember = (memberName) => {
+  const toggleEmployee = (memberName) => {
     setFormData(prev => {
-      const current = Array.isArray(prev.coMembers) ? prev.coMembers : [];
+      const current = Array.isArray(prev.employees) ? prev.employees : [];
       const exists = current.includes(memberName);
       return {
         ...prev,
-        coMembers: exists ? current.filter(n => n !== memberName) : [...current, memberName],
+        employees: exists ? current.filter(n => n !== memberName) : [...current, memberName],
       };
     });
   };
@@ -414,11 +441,11 @@ export default function Team() {
                   </div>
                 </div>
 
-                {Array.isArray(member.coMembers) && member.coMembers.length > 0 && (
+                {assignedEmployees(member).length > 0 && (
                   <div className="mt-3 pt-3 border-t border-gray-100">
-                    <span className="text-2xs text-gray-400 uppercase tracking-wide block mb-1.5">Co-Team Members</span>
+                    <span className="text-2xs text-gray-400 uppercase tracking-wide block mb-1.5">Assigned Employees</span>
                     <div className="flex flex-wrap gap-1.5">
-                      {member.coMembers.map(name => (
+                      {assignedEmployees(member).map(name => (
                         <span key={name} className="badge-secondary text-2xs font-medium">
                           {name}
                         </span>
@@ -434,14 +461,14 @@ export default function Team() {
                   Joined {formatDate(member.joinedDate)}
                 </span>
                 <div className="flex items-center gap-1">
-                  <button
+                  {isMine(member) && <button
                     onClick={() => handleOpenEdit(member)}
                     className="p-1.5 text-gray-500 hover:text-info hover:bg-gray-100 rounded-lg transition-colors"
                     title="Edit Member"
                   >
                     <Pencil size={15} />
-                  </button>
-                  {canManageMembers && (
+                  </button>}
+                  {canManageMembers && isMine(member) && (
                     <button
                       onClick={() => setDeleteConfirm(member)}
                       className="p-1.5 text-gray-500 hover:text-danger hover:bg-gray-100 rounded-lg transition-colors"
@@ -484,35 +511,26 @@ export default function Team() {
       >
         <form id="team-submit-form" onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="team-field-1" className="form-label">Employee *</label>
-            <select
+            <label htmlFor="team-field-1" className="form-label">Manager *</label>
+            <SelectDropdown
               id="team-field-1"
-              required
-              className="form-select"
               value={formData.name}
-              onChange={(e) => handleSelectEmployee(e.target.value)}
-            >
-              <option value="">Select an employee...</option>
-              {formData.name && !appEmployees.some(u => u.fullName === formData.name) && (
-                <option value={formData.name}>{formData.name}</option>
-              )}
-              {appEmployees.map(u => (
-                <option key={u.id || u.email || u.fullName} value={u.fullName}>
-                  {u.fullName}{u.jobTitle ? ` — ${u.jobTitle}` : ''}
-                </option>
-              ))}
-            </select>
+              onChange={handleSelectEmployee}
+              // A name saved earlier that is not a manager now stays selected until changed.
+              options={['', ...new Set([...(formData.name ? [formData.name] : []), ...managers.map(u => u.fullName)])]}
+              emptyLabel="Select a manager..."
+            />
+            {!managers.length && <p className="text-2xs text-gray-500 mt-1">No users have the Manager role yet. Set roles on the Users page.</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="team-field-2" className="form-label">Role Title</label>
-              <input id="team-field-2"
-                type="text"
-                className="form-input"
-                value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                placeholder="Senior Lead Auditor"
+              <SuggestInput id="team-field-2"
+                value={formData.role || ''}
+                onChange={(v) => setFormData({ ...formData, role: v })}
+                options={roleTitles}
+                placeholder="Choose or type a role title"
               />
             </div>
             <div>
@@ -555,25 +573,24 @@ export default function Team() {
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <span className="form-label mb-0">Co-Team Members <span className="text-gray-400 font-normal">(Optional)</span></span>
-              {(formData.coMembers || []).length > 0 && (
+              <span className="form-label mb-0">Assigned Employees</span>
+              {(formData.employees || []).length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, coMembers: [] }))}
+                  onClick={() => setFormData(prev => ({ ...prev, employees: [] }))}
                   className="text-2xs text-brand hover:underline"
                 >
-                  Clear ({formData.coMembers.length})
+                  Clear ({formData.employees.length})
                 </button>
               )}
             </div>
-            <div className="border border-gray-200 rounded-lg max-h-32 overflow-y-auto p-2 space-y-1 bg-gray-50/40">
-              {appEmployees.filter(u => u.fullName !== formData.name).length === 0 ? (
-                <p className="text-xs text-gray-400 py-1 px-1">No other employees available</p>
+            <div className="border border-gray-200 rounded-lg max-h-40 overflow-y-auto p-2 space-y-1 bg-gray-50/40">
+              {employeeListFor(formData).length === 0 ? (
+                <p className="text-xs text-gray-400 py-1 px-1">No users have the Employee role yet.</p>
               ) : (
-                appEmployees
-                  .filter(u => u.fullName !== formData.name)
+                employeeListFor(formData)
                   .map(u => {
-                    const checked = (formData.coMembers || []).includes(u.fullName);
+                    const checked = (formData.employees || []).includes(u.fullName);
                     return (
                       <label
                         key={u.id || u.email || u.fullName}
@@ -582,7 +599,7 @@ export default function Team() {
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() => toggleCoMember(u.fullName)}
+                          onChange={() => toggleEmployee(u.fullName)}
                           className="rounded border-gray-300 text-brand focus:ring-brand"
                         />
                         <span className="font-medium truncate">{u.fullName}</span>

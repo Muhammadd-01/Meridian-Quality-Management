@@ -7,6 +7,8 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { friendlyMessage } from '../../lib/errors';
 import { useEmailAccount, webmailCompose } from '../../lib/emailAccount';
+import useCollection from '../../hooks/useCollection';
+import { generateId } from '../../utils/format';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const splitAddresses = (v) => String(v || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
@@ -17,9 +19,9 @@ const plain = (text) => String(text || '').replace(/\*/g, '');
  * the user's connected mailbox (Settings → Email), or opens the message in the
  * user's webmail (or email app) when nothing is connected yet.
  *
- * @param {{ title: string, to?: string, name?: string, subject?: string, details: () => string }} props
+ * @param {{ title: string, to?: string, name?: string, company?: string, subject?: string, details: () => string }} props
  */
-export default function EmailSendButton({ title, to, name, subject, details }) {
+export default function EmailSendButton({ title, to, name, company, subject, details }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -32,13 +34,18 @@ export default function EmailSendButton({ title, to, name, subject, details }) {
       >
         <Mail size={14} />
       </button>
-      {open && <ComposeDialog title={title} to={to} name={name} subject={subject} details={details} onClose={() => setOpen(false)} />}
+      {open && <ComposeDialog title={title} to={to} name={name} company={company} subject={subject} details={details} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function ComposeDialog({ title, to, name, subject, details, onClose }) {
+/**
+ * The email form. Sent from the connected mailbox, the email is also saved on the
+ * Emails page (CRM → Emails) as a sent email.
+ */
+export function ComposeDialog({ title, to, name, company, subject, details, onClose }) {
   const account = useEmailAccount();
+  const [, setComms] = useCollection('communications');
   const { user } = useAuth();
   const addToast = useToast();
   const connected = !!account?.connected;
@@ -59,6 +66,7 @@ function ComposeDialog({ title, to, name, subject, details, onClose }) {
       : !subj.trim() ? 'Add a subject.' : !body.trim() ? 'The message is empty.' : '';
 
   const insertDetails = () => {
+    if (!details) return;
     const block = plain(details());
     setBody(b => {
       const marker = '\n\nBest regards,';
@@ -73,6 +81,27 @@ function ComposeDialog({ title, to, name, subject, details, onClose }) {
     setError('');
     try {
       await api.post('/email/send', { to: toList, cc: ccList.length ? ccList : undefined, subject: subj.trim(), body: body.trim() });
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const hours = now.getHours() % 12 || 12;
+      setComms(prev => [{
+        id: `comm-${generateId()}`,
+        type: 'Email',
+        direction: 'Outbound',
+        status: 'Sent',
+        sentFromCrm: true,
+        contact: String(name || '').trim() || toList[0],
+        company: String(company || '').trim(),
+        to: toList.join(', '),
+        cc: ccList.join(', '),
+        from: account.email,
+        subject: subj.trim(),
+        notes: body.trim(),
+        owner: user?.fullName || sender,
+        duration: 'N/A',
+        dateTime: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(hours)}:${pad(now.getMinutes())} ${now.getHours() < 12 ? 'AM' : 'PM'}`,
+        sentAt: now.toISOString(),
+      }, ...prev]);
       addToast({ title: 'Email sent', message: `Sent to ${toList.join(', ')} from ${account.email}.` }, 'success');
       onClose();
     } catch (err) {
@@ -136,9 +165,11 @@ function ComposeDialog({ title, to, name, subject, details, onClose }) {
         <div>
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="mail-body" className="form-label !mb-0">Message *</label>
-            <button type="button" onClick={insertDetails} className="text-2xs font-semibold text-brand hover:text-brand-strong inline-flex items-center gap-1">
-              <ListPlus size={12} aria-hidden="true" /> Insert {title.split(':')[0].toLowerCase()} details
-            </button>
+            {details && (
+              <button type="button" onClick={insertDetails} className="text-2xs font-semibold text-brand hover:text-brand-strong inline-flex items-center gap-1">
+                <ListPlus size={12} aria-hidden="true" /> Insert {String(title || '').split(':')[0].toLowerCase()} details
+              </button>
+            )}
           </div>
           <textarea id="mail-body" rows={11} className="form-input mt-1.5 text-[13px] leading-relaxed" value={body} onChange={(e) => { setBody(e.target.value); setError(''); }} />
         </div>

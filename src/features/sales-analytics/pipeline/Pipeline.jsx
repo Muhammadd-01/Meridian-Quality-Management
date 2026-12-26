@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
 import { formatCurrency, formatDate, generateId } from '../../../utils/format';
 import { latestFollowUp, recordedFollowUps } from '../../../lib/dealFollowUps';
+import SegmentSelect from '../deals/SegmentSelect';
 
 const PIPELINE_STAGES = [
   { id: 'Lead', label: 'Lead', color: 'border-t-blue-500' },
@@ -30,7 +31,7 @@ const PIPELINE_STAGES = [
 
 const emptyForm = {
   name: '', company: '', contact: '', owner: '', value: '', stage: 'Lead', probability: 40,
-  expectedClose: '', tags: '', lastFollowUp: '', lastFollowUpDate: '',
+  expectedClose: '', tags: '', lastFollowUp: '', lastFollowUpDate: '', segmentId: '',
 };
 
 /** A Closed Won deal is always 100% likely. */
@@ -519,14 +520,17 @@ export default function Pipeline() {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="pipeline-field-7" className="form-label">Tags (comma separated)</label>
-            <input id="pipeline-field-7"
-              type="text"
-              className="form-input"
-              value={formData.tags}
-              onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <SegmentSelect id="pipeline-field-segment" value={formData.segmentId || ''} onChange={(segmentId) => setFormData({ ...formData, segmentId })} />
+            <div>
+              <label htmlFor="pipeline-field-7" className="form-label">Tags (comma separated)</label>
+              <input id="pipeline-field-7"
+                type="text"
+                className="form-input"
+                value={formData.tags}
+                onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+              />
+            </div>
           </div>
 
           <FollowUpFields form={formData} setForm={setFormData} recorded={editDeal ? recordedFollowUps(formData, followUpData) : []} />

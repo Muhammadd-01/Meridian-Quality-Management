@@ -11,6 +11,7 @@ export const SITE_DESCRIPTION =
 export const ROUTE_META = {
   '/login': { title: 'Sign in', description: 'Sign in to Meridian, the quality-management workspace for ISO consultants and auditors.' },
   '/register': { title: 'Create your account', description: 'Create a Meridian workspace to manage clients, ISO projects and sales in one place.' },
+  '/privacy': { title: 'Privacy policy', description: 'What Meridian CRM does with your information, including a connected Google account.' },
   '/dashboard': { title: 'Dashboard', description: 'Live KPIs for projects, leads, revenue, pipeline, overdue tasks, customers and quotation acceptance, calculated from your records.' },
   '/traffic-overview': { title: 'Traffic Overview', description: 'Website sessions, users, bounce rate, session length, landing pages and referrers, with period comparison and export.' },
   '/crm': { title: 'CRM Overview', description: 'Deals workspace with pipeline value, win rate, deal board, revenue analytics and recent deals.' },

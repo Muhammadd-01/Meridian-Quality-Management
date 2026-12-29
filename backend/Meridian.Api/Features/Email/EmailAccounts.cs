@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using MailKit.Net.Smtp;
 using MailKit.Security;
+using Meridian.Api.Features.Users;
 using Meridian.Api.Infrastructure.Supabase;
 using Microsoft.AspNetCore.DataProtection;
 using MimeKit;
@@ -28,6 +29,13 @@ public sealed class EmailAccount
 /// <summary>What the web app sees about a connected email: never the password.</summary>
 public sealed record EmailAccountView(bool Connected, string? Email, string? DisplayName, string? Provider, string? Host, int? Port, string? Security, DateTimeOffset? VerifiedAt)
 {
+    /// <summary>True when the CRM offers "Connect with Google" / "Connect with Microsoft" (see <see cref="OAuthMailOptions"/>).</summary>
+    public bool GoogleAvailable { get; init; }
+    public bool MicrosoftAvailable { get; init; }
+
+    /// <summary>True when company mailboxes send without connecting (an Admin or CEO sets each person's address).</summary>
+    public bool CompanyAvailable { get; init; }
+
     public static readonly EmailAccountView None = new(false, null, null, null, null, null, null, null);
 
     public static EmailAccountView From(EmailAccount a) =>
@@ -103,8 +111,8 @@ public sealed class EmailProblemException(int status, string message) : Exceptio
     public int Status { get; } = status;
 }
 
-/// <summary>Stores each user's mail account (encrypted) and sends through it with SMTP.</summary>
-public sealed class EmailAccountService(SupabaseRestClient db, IDataProtectionProvider protection, ILogger<EmailAccountService> logger)
+/// <summary>Stores each user's mail account (encrypted) and sends through it: Google's or Microsoft's API for accounts connected with their button, SMTP for the rest.</summary>
+public sealed class EmailAccountService(SupabaseRestClient db, GoogleMailClient google, MicrosoftMailClient microsoft, IDataProtectionProvider protection, ILogger<EmailAccountService> logger)
 {
     private const string Table = "email_accounts";
     private readonly IDataProtector _protector = protection.CreateProtector("Meridian.Email.Password.v1");
@@ -144,6 +152,46 @@ public sealed class EmailAccountService(SupabaseRestClient db, IDataProtectionPr
             VerifiedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
+        return await SaveAsync(account, ct);
+    }
+
+    /// <summary>The one-click connection for a provider id, or null for accounts that use a password.</summary>
+    public OAuthMailClient? OAuthClient(string provider) => new OAuthMailClient[] { google, microsoft }.FirstOrDefault(c => c.Id == provider);
+
+    /// <summary>Saves the account the user just allowed on the provider's page. The encrypted value is a refresh token, not a password.</summary>
+    public async Task<EmailAccount> ConnectOAuthAsync(OAuthMailClient client, Guid userId, ConnectOAuthRequest request, CancellationToken ct)
+    {
+        var grant = await client.ConnectAsync(userId, request, ct);
+        return await SaveAsync(new EmailAccount
+        {
+            UserId = userId,
+            Email = grant.Email,
+            DisplayName = request.DisplayName?.Trim() ?? string.Empty,
+            Provider = client.Id,
+            SmtpHost = client.Host, // the table needs a server; these accounts are sent over HTTPS
+            SmtpPort = 443,
+            SmtpSecurity = "ssl",
+            Username = grant.Email,
+            PasswordEncrypted = _protector.Protect(grant.RefreshToken),
+            VerifiedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        }, ct);
+    }
+
+    /// <summary>
+    /// The user's company mailbox, or null to use their own connection. Built from their profile, which
+    /// only an Admin or CEO can change here. Never read it from email_accounts: users can write that table.
+    /// </summary>
+    public EmailAccount? CompanyAccount(Profile? profile) =>
+        microsoft.CompanyAvailable && profile is { IsActive: true } && !string.IsNullOrWhiteSpace(profile.CompanyEmail)
+            ? new EmailAccount { UserId = profile.Id, Email = profile.CompanyEmail.Trim(), DisplayName = profile.FullName, Provider = "company" }
+            : null;
+
+    public Task SendAsCompanyAsync(EmailAccount company, SendEmailRequest request, CancellationToken ct) =>
+        microsoft.SendAsCompanyAsync(company.Email, BuildMessage(company, request), ct);
+
+    private async Task<EmailAccount> SaveAsync(EmailAccount account, CancellationToken ct)
+    {
         try
         {
             var saved = await db.UpsertAsync(Table, [account], ct, conflictColumn: "user_id");
@@ -155,7 +203,20 @@ public sealed class EmailAccountService(SupabaseRestClient db, IDataProtectionPr
         }
     }
 
-    public Task<int> DisconnectAsync(Guid userId, CancellationToken ct) => db.DeleteWhereAsync(Table, $"user_id=eq.{userId}", ct);
+    public async Task DisconnectAsync(Guid userId, CancellationToken ct)
+    {
+        var account = await GetAsync(userId, ct);
+        await db.DeleteWhereAsync(Table, $"user_id=eq.{userId}", ct);
+        if (account is null || OAuthClient(account.Provider) is not { } client) return;
+        try
+        {
+            await client.RevokeAsync(_protector.Unprotect(account.PasswordEncrypted), ct);
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            // unreadable after a key change: there is nothing to withdraw with
+        }
+    }
 
     public async Task SendAsync(EmailAccount account, SendEmailRequest request, CancellationToken ct)
     {
@@ -170,6 +231,38 @@ public sealed class EmailAccountService(SupabaseRestClient db, IDataProtectionPr
             throw new EmailProblemException(409, "Please connect your email again in Settings → Email.");
         }
 
+        var message = BuildMessage(account, request);
+        if (OAuthClient(account.Provider) is { } oauth)
+        {
+            var keep = await oauth.SendAsync(password, message, ct);
+            if (keep != password) await KeepRefreshTokenAsync(account, keep);
+            return;
+        }
+
+        var server = new SmtpServer(account.SmtpHost, account.SmtpPort, account.SmtpSecurity);
+        await WithClientAsync(server, account.Username, password, (client, token) => client.SendAsync(message, token), ct);
+    }
+
+    /// <summary>
+    /// Saves the replacement token. The email is already sent, so a failure here must not look like
+    /// "not sent" (people would send it twice); the earlier token still works for a while.
+    /// </summary>
+    private async Task KeepRefreshTokenAsync(EmailAccount account, string refreshToken)
+    {
+        try
+        {
+            account.PasswordEncrypted = _protector.Protect(refreshToken);
+            account.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.UpsertAsync(Table, [account], CancellationToken.None, conflictColumn: "user_id");
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning("Could not save a renewed email token ({Type})", e.GetType().Name);
+        }
+    }
+
+    internal static MimeMessage BuildMessage(EmailAccount account, SendEmailRequest request)
+    {
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(account.DisplayName, account.Email));
         message.To.AddRange(request.To.Select(a => MailboxAddress.Parse(a.Trim())));
@@ -181,9 +274,7 @@ public sealed class EmailAccountService(SupabaseRestClient db, IDataProtectionPr
             TextBody = body,
             HtmlBody = $"<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.6;color:#102C32\">{WebUtility.HtmlEncode(body).Replace("\n", "<br>")}</div>",
         }.ToMessageBody();
-
-        var server = new SmtpServer(account.SmtpHost, account.SmtpPort, account.SmtpSecurity);
-        await WithClientAsync(server, account.Username, password, (client, token) => client.SendAsync(message, token), ct);
+        return message;
     }
 
     private async Task WithClientAsync(SmtpServer server, string username, string password, Func<SmtpClient, CancellationToken, Task> action, CancellationToken ct)
@@ -197,10 +288,11 @@ public sealed class EmailAccountService(SupabaseRestClient db, IDataProtectionPr
             await action(client, ct);
             await client.DisconnectAsync(true, ct);
         }
-        catch (AuthenticationException)
+        catch (AuthenticationException e)
         {
-            throw new EmailProblemException(400,
-                "The email or app password is wrong. For Gmail and Yahoo use an app password (not your normal password).");
+            var answer = $"{e.Message} {e.InnerException?.Message}";
+            logger.LogWarning("Mail server {Host} refused a sign-in: {Answer}", server.Host, answer);
+            throw new EmailProblemException(400, SignInRefused(server.Host, answer));
         }
         catch (SmtpCommandException e) when (e.ErrorCode == SmtpErrorCode.RecipientNotAccepted)
         {
@@ -217,6 +309,27 @@ public sealed class EmailAccountService(SupabaseRestClient db, IDataProtectionPr
             logger.LogWarning("Could not reach mail server {Host}:{Port} ({Type})", server.Host, server.Port, e.GetType().Name);
             throw new EmailProblemException(502, "Couldn't reach your mail server. Check the server settings and try again.");
         }
+    }
+
+    /// <summary>Why the mail server refused the sign-in, in words that fit the user's own provider.</summary>
+    internal static string SignInRefused(string host, string answer)
+    {
+        if (host.EndsWith(".outlook.com", StringComparison.Ordinal) || host.EndsWith(".office365.com", StringComparison.Ordinal))
+        {
+            // e.g. "5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant"
+            var blocked = new[] { "is disabled", "security defaults", "did not meet the criteria", "locked by your organization" }
+                .Any(t => answer.Contains(t, StringComparison.OrdinalIgnoreCase));
+            return blocked
+                ? "Microsoft has password sign-in switched off for this mailbox, so no password will work here. Use Connect with Microsoft, or ask your Microsoft 365 admin to allow SMTP AUTH for it."
+                : "Microsoft refused this email and password. Check both. If they are right, password sign-in is probably blocked for this mailbox: use Connect with Microsoft, or ask your Microsoft 365 admin.";
+        }
+        return host switch
+        {
+            "smtp.gmail.com" => "Google refused this email and password. Use a Google app password, not your normal password.",
+            "smtp.mail.yahoo.com" => "Yahoo refused this email and password. Use a Yahoo app password, not your normal password.",
+            "smtp.zoho.com" => "Zoho refused this email and password. If two-step sign-in is on, use a Zoho app password.",
+            _ => "Your mail server refused this email and password. Check both, or ask whoever runs your email.",
+        };
     }
 
     /// <summary>Custom servers must be public: no localhost or private-network addresses.</summary>

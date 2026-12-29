@@ -41,6 +41,8 @@ const SalesAnalytics = lazy(() => import('../features/sales-analytics/SalesAnaly
 // Authentication Pages
 const Login = lazy(() => import('../features/auth/Login'));
 const Register = lazy(() => import('../features/auth/Register'));
+const Privacy = lazy(() => import('../features/legal/Privacy'));
+const MailSignInReturn = lazy(() => import('../features/email/MailSignInReturn'));
 
 // Project Management Subpages
 const Tasks = lazy(() => import('../features/projects/tasks/Tasks'));
@@ -91,6 +93,11 @@ export default function AppRouter() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={PUBLIC_SIGNUP ? <Register /> : <Navigate to="/login" replace />} />
         <Route path="/logout" element={<Logout />} />
+        {/* The "Connect with Google / Microsoft" window comes back here */}
+        <Route path="/email/google" element={<MailSignInReturn />} />
+        <Route path="/email/microsoft" element={<MailSignInReturn />} />
+        {/* Public: Google shows this link when people connect their account */}
+        <Route path="/privacy" element={<Privacy />} />
 
         {/* Main Application Layout Routes (signed-in users only) */}
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>

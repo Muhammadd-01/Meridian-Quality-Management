@@ -18,6 +18,7 @@ import { ROLES, PERMISSIONS, PERMISSION_LABELS, ROLE_DESCRIPTIONS, ROLE_BADGE } 
 import { formatDate } from '../../utils/format';
 import Avatar from '../../components/ui/Avatar';
 import { friendlyMessage } from '../../lib/errors';
+import { refreshEmailAccount, useEmailAccount } from '../../lib/emailAccount';
 import { checkPhone, formatPhone, isWhatsAppReady, whatsappLink, signInDetailsMessage, splitPhone } from '../../lib/phone';
 import PhoneInput from '../../components/ui/PhoneInput';
 import { isLinked, useWhatsAppStatus } from '../../lib/whatsapp';
@@ -78,10 +79,12 @@ export default function Users() {
   const [statusConfirm, setStatusConfirm] = useState(null);
   const [roleConfirm, setRoleConfirm] = useState(null); // { user, role }
   const [editing, setEditing] = useState(null); // user being edited
-  const [editForm, setEditForm] = useState({ fullName: '', jobTitle: '', phone: '', phoneCountry: DEFAULT_COUNTRY });
+  const [editForm, setEditForm] = useState({ fullName: '', jobTitle: '', phone: '', phoneCountry: DEFAULT_COUNTRY, companyEmail: '' });
   const [editError, setEditError] = useState('');
   const [copied, setCopied] = useState(false);
   const waStatus = useWhatsAppStatus();
+  const companyMailReady = !!useEmailAccount()?.companyAvailable;
+  const editingMe = !!editing && editing.id === me?.id; // own name and photo are changed in Settings
   const waLinked = isLinked(waStatus);
   const [sendOnWhatsApp, setSendOnWhatsApp] = useState(true);
   const [waSend, setWaSend] = useState({ state: 'idle' }); // idle | sending | sent | error
@@ -158,16 +161,24 @@ export default function Users() {
   const openEdit = (target) => {
     setEditing(target);
     const { iso, national } = splitPhone(target.phone);
-    setEditForm({ fullName: target.fullName || '', jobTitle: target.jobTitle || '', phone: national, phoneCountry: iso });
+    setEditForm({ fullName: target.fullName || '', jobTitle: target.jobTitle || '', phone: national, phoneCountry: iso, companyEmail: target.companyEmail || '' });
     setEditError('');
   };
 
   const saveEdit = async (e) => {
     e.preventDefault();
+    const companyEmail = editForm.companyEmail.trim().toLowerCase();
+    if (companyEmail && !EMAIL_RE.test(companyEmail)) { setEditError('Enter a valid company email, or leave it empty.'); return; }
+    const mailChange = companyEmail !== (editing.companyEmail || '') ? { companyEmail } : {};
+    if (editingMe) {
+      if (!('companyEmail' in mailChange) || await patchUser(editing, mailChange, () => 'Your company email was saved.', 'Company email not saved')) setEditing(null);
+      refreshEmailAccount();
+      return;
+    }
     if (!editForm.fullName.trim()) { setEditError('Enter the person’s full name.'); return; }
     const phone = checkPhone(editForm.phone, dialOf(editForm.phoneCountry));
     if (phone.status === 'invalid') { setEditError(phone.message); return; }
-    const ok = await patchUser(editing, { fullName: editForm.fullName.trim(), jobTitle: editForm.jobTitle.trim(), phone: phone.phone || '' },
+    const ok = await patchUser(editing, { fullName: editForm.fullName.trim(), jobTitle: editForm.jobTitle.trim(), phone: phone.phone || '', ...mailChange },
       x => `${x.fullName}’s details were saved.`, 'Details not saved');
     if (ok) setEditing(null);
   };
@@ -339,6 +350,7 @@ export default function Users() {
                           <div className="min-w-0">
                             <p className="font-semibold text-gray-900 truncate">{u.fullName || '—'}{isMe && <span className="ms-1.5 text-2xs font-semibold text-gray-400">(you)</span>}</p>
                             <p className="text-2xs text-gray-400 truncate">{u.email}</p>
+                            {u.companyEmail && <p className="text-2xs text-gray-500 truncate">Sends from {u.companyEmail}</p>}
                           </div>
                         </div>
                       </td>
@@ -389,7 +401,7 @@ export default function Users() {
                               onClick={() => openEdit(u)}
                               disabled={busy}
                               className="btn-icon w-8 h-8"
-                              title="Edit name, job title and phone"
+                              title="Edit name, job title, phone and company email"
                               aria-label={`Edit ${u.fullName || u.email}`}
                             >
                               <Pencil size={13} aria-hidden="true" />
@@ -413,7 +425,11 @@ export default function Users() {
                               <Trash2 size={13} aria-hidden="true" />
                             </button>
                             </div>
-                          ) : <span className="text-2xs text-gray-400">{isMe ? 'Your account' : '—'}</span>}
+                          ) : isMe ? (
+                            <button type="button" onClick={() => openEdit(u)} disabled={busy} className="btn-icon w-8 h-8" title="Edit your company email" aria-label="Edit your company email">
+                              <Pencil size={13} aria-hidden="true" />
+                            </button>
+                          ) : <span className="text-2xs text-gray-400">—</span>}
                         </td>
                       )}
                     </tr>
@@ -676,7 +692,7 @@ export default function Users() {
       <Modal
         isOpen={!!editing}
         onClose={() => setEditing(null)}
-        title="Edit User"
+        title={editingMe ? 'Your company email' : 'Edit User'}
         size="md"
         footer={
           <>
@@ -688,6 +704,7 @@ export default function Users() {
         <form id="users-edit-form" onSubmit={saveEdit} className="space-y-4" noValidate>
           {editError && <p role="alert" className="text-xs text-danger bg-danger/5 border border-danger/20 rounded-lg px-3 py-2">{editError}</p>}
           <p className="text-xs text-gray-500">{editing?.email}</p>
+          {!editingMe && (<>
           <div>
             <label htmlFor="users-edit-name" className="form-label">Full Name *</label>
             <input id="users-edit-name" type="text" className="form-input" value={editForm.fullName} onChange={(e) => setEditForm(f => ({ ...f, fullName: e.target.value }))} />
@@ -707,6 +724,15 @@ export default function Users() {
               invalid={checkPhone(editForm.phone, dialOf(editForm.phoneCountry)).status === 'invalid'}
             />
             <PhoneHint value={editForm.phone} country={editForm.phoneCountry} />
+          </div>
+          </>)}
+          <div>
+            <label htmlFor="users-edit-company-email" className="form-label">Company Email</label>
+            <input id="users-edit-company-email" type="email" autoComplete="off" className="form-input" placeholder="name@yourcompany.com" value={editForm.companyEmail} onChange={(e) => { setEditForm(f => ({ ...f, companyEmail: e.target.value })); setEditError(''); }} aria-describedby="users-edit-company-email-hint" />
+            <p id="users-edit-company-email-hint" className="text-2xs text-gray-500 mt-1">
+              {editingMe ? 'The Microsoft 365 mailbox your CRM emails are sent from. You don’t need to connect anything.' : 'The Microsoft 365 mailbox their CRM emails are sent from. They don’t need to connect anything.'} Only an Admin or CEO can change it.
+              {!companyMailReady && ' It takes effect once your company’s Microsoft 365 is set up for the CRM.'}
+            </p>
           </div>
         </form>
       </Modal>

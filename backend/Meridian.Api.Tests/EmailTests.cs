@@ -38,6 +38,23 @@ public class EmailTests
     public void Custom_servers_are_validated(string host, int port, string security, bool valid) =>
         Assert.Equal(valid, Valid(new ConnectEmailRequest { Email = "me@company.com", Provider = "custom", Host = host, Port = port, Security = security, Password = "x" }));
 
+    [Theory]
+    [InlineData("smtp.office365.com", "535: 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant.", "switched off")]
+    [InlineData("smtp-mail.outlook.com", "535: 5.7.139 Authentication unsuccessful, basic authentication is disabled.", "switched off")]
+    [InlineData("smtp.office365.com", "535: 5.7.139 Authentication unsuccessful, the user credentials were incorrect.", "Microsoft refused")]
+    [InlineData("smtp.gmail.com", "535: 5.7.8 Username and Password not accepted.", "Google app password")]
+    [InlineData("smtp.mail.yahoo.com", "535", "Yahoo app password")]
+    [InlineData("smtp.zoho.com", "535", "Zoho")]
+    [InlineData("mail.company.com", "535", "Your mail server")]
+    public void A_refused_sign_in_is_explained_for_the_users_own_provider(string host, string answer, string expected)
+    {
+        var message = EmailAccountService.SignInRefused(host, answer);
+        Assert.Contains(expected, message);
+        Assert.True(message.Length <= 220, "the web app hides longer messages");
+        foreach (var other in new[] { "Gmail", "Google", "Yahoo", "Zoho", "Microsoft" }.Where(o => !expected.Contains(o) && !(expected == "switched off" && o == "Microsoft")))
+            Assert.DoesNotContain(other, message);
+    }
+
     [Fact]
     public void Send_requests_check_every_address()
     {

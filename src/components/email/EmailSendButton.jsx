@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, Send, Loader2, ExternalLink, ListPlus, AtSign } from 'lucide-react';
 import Modal from '../ui/Modal';
+import MailConnectButtons from './MailConnectButtons';
 import { useToast } from '../ui/Toast';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { friendlyMessage } from '../../lib/errors';
-import { useEmailAccount, webmailCompose } from '../../lib/emailAccount';
+import { oneClickFor, useEmailAccount, webmailCompose } from '../../lib/emailAccount';
 import useCollection from '../../hooks/useCollection';
 import { generateId } from '../../utils/format';
 
@@ -49,6 +50,7 @@ export function ComposeDialog({ title, to, name, company, subject, details, onCl
   const { user } = useAuth();
   const addToast = useToast();
   const connected = !!account?.connected;
+  const oneClick = oneClickFor(account).length > 0;
   const sender = account?.displayName || user?.fullName || '';
   const first = String(name || '').trim().split(/\s+/)[0];
   const [recipients, setRecipients] = useState(to || '');
@@ -57,6 +59,7 @@ export function ComposeDialog({ title, to, name, company, subject, details, onCl
   const [body, setBody] = useState(`${first ? `Dear ${first},` : 'Hello,'}\n\n\n\nBest regards,\n${sender}`);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [reconnect, setReconnect] = useState(false); // the provider (or a server move) ended the connection
 
   const toList = splitAddresses(recipients);
   const ccList = splitAddresses(cc);
@@ -106,6 +109,7 @@ export function ComposeDialog({ title, to, name, company, subject, details, onCl
       onClose();
     } catch (err) {
       setError(friendlyMessage(err, 'The email wasn’t sent. Please try again.'));
+      setReconnect(err?.status === 409 && oneClick);
     } finally {
       setSending(false);
     }
@@ -131,7 +135,7 @@ export function ComposeDialog({ title, to, name, company, subject, details, onCl
           ) : (
             <>
               <a href={mailto} onClick={stopIfIncomplete} className="btn-secondary" title="Needs an email app set up on this computer">Email app</a>
-              <a href={webmail.url} target="_blank" rel="noopener noreferrer" onClick={stopIfIncomplete} className="btn-primary">
+              <a href={webmail.url} target="_blank" rel="noopener noreferrer" onClick={stopIfIncomplete} className={oneClick ? 'btn-secondary' : 'btn-primary'}>
                 <ExternalLink size={14} aria-hidden="true" /> Open in {webmail.label}
               </a>
             </>
@@ -142,6 +146,11 @@ export function ComposeDialog({ title, to, name, company, subject, details, onCl
       <div className="space-y-3.5">
         {connected ? (
           <p className="text-xs text-gray-600 flex items-center gap-1.5"><AtSign size={13} className="text-teal-700" aria-hidden="true" /> From <strong className="text-gray-800">{account.displayName ? `${account.displayName} <${account.email}>` : account.email}</strong></p>
+        ) : oneClick ? (
+          <div className="space-y-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5">
+            <p className="text-xs text-gray-600">Connect your email once to send from your own address. No app password needed, and this message stays open.</p>
+            <MailConnectButtons account={account} />
+          </div>
         ) : (
           <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
             {account?.unavailable
@@ -174,6 +183,7 @@ export function ComposeDialog({ title, to, name, company, subject, details, onCl
           <textarea id="mail-body" rows={11} className="form-input mt-1.5 text-[13px] leading-relaxed" value={body} onChange={(e) => { setBody(e.target.value); setError(''); }} />
         </div>
         {error && <p role="alert" className="form-error">{error}</p>}
+        {reconnect && <MailConnectButtons account={account} again onConnected={() => { setReconnect(false); setError(''); }} />}
       </div>
     </Modal>
   );

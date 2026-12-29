@@ -102,7 +102,81 @@ with the message ready instead.
 
 ## Email (each user's own mailbox)
 
-Run [`../supabase/email-update.sql`](../supabase/email-update.sql) once. Then each user opens
+Run [`../supabase/email-update.sql`](../supabase/email-update.sql) once.
+
+**Gmail users: Connect with Google (no app password).** The user presses *Connect with Google* in
+the email form or in Settings → Email, chooses their account and presses *Allow*, once. Emails then
+go out through the Gmail API from their own address and appear in their Gmail *Sent* folder. The
+CRM asks only for permission to send (`gmail.send`); it can't read mail. Google's refresh token is
+stored encrypted in the same table as app passwords.
+
+It is offered once the company's Google client is set up. One person does this, one time:
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → create a project, e.g. "Meridian CRM".
+2. **APIs & Services → Library** → *Gmail API* → **Enable**.
+3. **Google Auth Platform** → *Get started*: app name, support email, audience **External**.
+4. **Data access** → *Add scopes* → `openid`, `.../auth/userinfo.email` and
+   `https://www.googleapis.com/auth/gmail.send` → Save.
+5. **Branding** → fill in the homepage and privacy policy links (Google requires both before publishing;
+   the pages must open; the CRM's own privacy page is `/privacy`), then **Audience** → **Publish app**. Don't leave it in *Testing*: there every
+   user must be listed under *Test users*, and has to connect again after 7 days.
+6. **Clients** → *Create client* → **Web application** → *Authorized redirect URIs*, exactly:
+   - `https://meridian-quality-management.vercel.app/email/google`
+   - `http://localhost:5173/email/google`
+7. Give the API the client's ID and secret, then redeploy / restart it:
+   - Vercel → Settings → Environment Variables: `Google__ClientId`, `Google__ClientSecret`
+     (and `DataProtection__Secret`, see *Live site*, or connections are lost when the API goes idle).
+   - Local: `dotnet user-secrets set "Google:ClientId" "…" --project backend/Meridian.Api`, and the
+     same for `Google:ClientSecret`.
+
+Until Google has verified the app, users see "Google hasn't verified this app" the first time
+(*Advanced → Go to Meridian CRM*), and at most 100 users can connect. Ask for verification under
+**Verification centre** to remove both.
+
+**Outlook and Microsoft 365 users: Connect with Microsoft (no password).** Works the same way, with
+Microsoft Graph (`Mail.Send`; the CRM can't read mail). Microsoft no longer accepts passwords for
+sending from personal Outlook/Hotmail accounts, and is switching them off for Microsoft 365. Set up once:
+
+1. [entra.microsoft.com](https://entra.microsoft.com) → **App registrations** → **New registration**:
+   name "Meridian CRM"; supported accounts: *any organizational directory **and** personal Microsoft accounts*.
+2. Redirect URI, platform **Web**: `https://meridian-quality-management.vercel.app/email/microsoft`.
+   Afterwards add `http://localhost:5173/email/microsoft` under **Authentication**.
+3. **API permissions** → *Microsoft Graph* → *Delegated*: `Mail.Send`, `User.Read`, `offline_access`, `openid`.
+4. **Certificates & secrets** → *New client secret*; copy its **Value**. It expires (24 months at most):
+   note the date, because sending stops until it is replaced.
+5. Vercel: `Microsoft__ClientId` (the *Application (client) ID*) and `Microsoft__ClientSecret`, then redeploy.
+   Local: `dotnet user-secrets set "Microsoft:ClientId" "…"`, and the same for `Microsoft:ClientSecret`.
+
+A company's IT admin may have to approve the CRM before its people can connect. Microsoft answers
+"accepted", not "delivered": some people report mail from *personal* Outlook accounts sent this way not
+arriving, so check with a real test first.
+
+**Company mailboxes on Microsoft 365: approved once, nobody connects anything.** An Admin or CEO enters
+each person's company email in **Users → Edit**; from then on their CRM emails go out from that mailbox.
+It takes priority over a mailbox they connected themself; clear the address to go back to that one.
+
+1. Run [`../supabase/company-email.sql`](../supabase/company-email.sql) once (after `users-update.sql`).
+2. Register the app as in "Connect with Microsoft" above. The same client and secret are used.
+3. A Microsoft 365 admin approves sending, in **one** of two ways:
+   - *Only the mailboxes you choose (recommended):* in Exchange Online PowerShell, give the app the role
+     `Application Mail.Send` with a scope, for example a group of CRM users
+     ([RBAC for Applications](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac)).
+     Don't also do the next option: the wider approval would win.
+   - *Every mailbox:* **API permissions** → *Microsoft Graph* → *Application permissions* → `Mail.Send` →
+     **Grant admin consent**. Simple, but anyone who gets the client secret could then send as anyone
+     in the company.
+4. Vercel: add `Microsoft__CompanyTenantId` (*Directory (tenant) ID* on the app's Overview page), then redeploy.
+
+Use the person's Microsoft 365 sign-in address (usually the same as their email). Because the approval
+covers other people's mailboxes, the sender always comes from the profile, which only an Admin or CEO
+can change; the database refuses everyone else.
+
+**The provider is worked out from the address.** Common domains are known at once; for company
+addresses `GET /api/email/host` reads the domain's public mail records (MX, through Google's public
+DNS; only the part after the @ is sent) and recognises Google, Microsoft, Yahoo and Zoho (.com).
+For anything else, or a company behind a mail filter, the user picks the provider themself.
+
+**Other mailboxes: app password.** The user opens
 **Settings → Email**, picks their provider (Gmail, Outlook, Microsoft 365, Yahoo, Zoho or a custom
 SMTP server) and enters their email plus an **app password**. The API signs in to the mail server
 once to check the details, then stores the password encrypted (ASP.NET Data Protection) in
@@ -127,6 +201,11 @@ after moving servers), users simply connect their email again.
 | `Auth:EmailOtpLength`        | Digits in that code — must match Supabase → Authentication → Email OTP length (default 6) |
 | `WhatsApp:ServiceUrl`        | The WhatsApp link service (default `http://127.0.0.1:5090`) |
 | `WhatsApp:ServiceSecret`     | Shared secret with that service; by default read from `whatsapp-service/.service-secret` |
+| `Google:ClientId`            | *Optional.* Google client for "Connect with Google" (see *Email*); empty = only app passwords are offered |
+| `Google:ClientSecret`        | *Optional, secret.* That client's secret. User-secrets or the `Google__ClientSecret` env var — never in this file |
+| `Google:RedirectUrl`         | The website's `/email/google` page, exactly as listed in the Google client |
+| `Microsoft:ClientId`, `Microsoft:ClientSecret`, `Microsoft:RedirectUrl` | The same for "Connect with Microsoft" (return page `/email/microsoft`); the secret never goes in this file |
+| `Microsoft:CompanyTenantId`  | *Optional.* The company's own Microsoft 365 tenant ID: turns on sending from company mailboxes without connecting |
 | `DataProtection:Secret`      | *Optional, secret.* Fixed encryption key for hosts without a permanent disk (32+ random characters) |
 | `Cors:AllowedOrigins`        | Browser origins allowed to call the API directly |
 

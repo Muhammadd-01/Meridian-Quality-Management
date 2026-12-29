@@ -34,6 +34,11 @@ if (builder.Configuration["DataProtection:Secret"] is { Length: > 0 } keySecret)
     builder.Services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(
         new Meridian.Api.Infrastructure.Security.SecretKeyRing(keySecret).Configure);
 builder.Services.AddScoped<Meridian.Api.Features.Email.EmailAccountService>();
+builder.Services.Configure<Meridian.Api.Features.Email.GoogleMailOptions>(builder.Configuration.GetSection(Meridian.Api.Features.Email.GoogleMailOptions.SectionName));
+builder.Services.AddHttpClient<Meridian.Api.Features.Email.GoogleMailClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.Configure<Meridian.Api.Features.Email.MicrosoftMailOptions>(builder.Configuration.GetSection(Meridian.Api.Features.Email.MicrosoftMailOptions.SectionName));
+builder.Services.AddHttpClient<Meridian.Api.Features.Email.MicrosoftMailClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<Meridian.Api.Features.Email.MailHostLookup>(client => client.Timeout = TimeSpan.FromSeconds(5));
 
 // ---- WhatsApp (local link service, see whatsapp-service/) ---------------------
 builder.Services.AddOptions<Meridian.Api.Features.WhatsApp.WhatsAppOptions>()
@@ -88,6 +93,11 @@ builder.Services.AddRateLimiter(options =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+    // Looking up who hosts an email address (while someone types one): per signed-in user.
+    options.AddPolicy(Meridian.Api.Features.Email.EmailController.LookupPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
     // WhatsApp sends: per signed-in user, kept low to protect the linked number.
     options.AddPolicy(Meridian.Api.Features.WhatsApp.WhatsAppController.SendPolicy, context =>
         RateLimitPartition.GetFixedWindowLimiter(

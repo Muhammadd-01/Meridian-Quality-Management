@@ -40,6 +40,10 @@ public sealed class UpdateUserRequest : IValidatableObject
     [RegularExpression(@"^$|" + AppRoles.PhonePattern, ErrorMessage = "Enter the phone number in international format, e.g. +923001234567.")]
     public string? Phone { get; init; }
 
+    /// <summary>The company mailbox they send from; empty string clears it.</summary>
+    [StringLength(320), RegularExpression(@"^\s*$|^\s*[^\s@/?#]+@[^\s@/?#]+\.[^\s@/?#]+\s*$", ErrorMessage = "Enter a valid company email.")]
+    public string? CompanyEmail { get; init; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Role is not null && AppRoles.Normalize(Role) is null)
@@ -150,9 +154,23 @@ public sealed class UsersController(ProfileStore profiles, CurrentUser currentUs
         if (request.FullName is not null) changes["full_name"] = request.FullName.Trim();
         if (request.JobTitle is not null) changes["job_title"] = request.JobTitle.Trim();
         if (request.Phone is not null) changes["phone"] = request.Phone.Trim();
+        if (request.CompanyEmail is not null) changes["company_email"] = request.CompanyEmail.Trim().ToLowerInvariant();
         if (changes.Count == 0) return Ok(target);
 
-        var updated = await profiles.PatchAsync(id, changes, ct);
+        Profile? updated;
+        try
+        {
+            updated = await profiles.PatchAsync(id, changes, ct);
+        }
+        catch (SupabaseException e) when (e.Code is "23505" && request.CompanyEmail is not null)
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Another user already has that company email.");
+        }
+        catch (SupabaseException e) when (e.Code is "PGRST204" or "42703" && request.CompanyEmail is not null)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Company emails aren't set up yet. The database needs an update first.",
+                detail: "Run supabase/company-email.sql in the Supabase SQL Editor.");
+        }
         if (updated is null) return Problem(statusCode: StatusCodes.Status404NotFound, title: "No user with that id was found.");
 
         logger.LogInformation("User {UserId} updated ({Fields}) by {ActorId}", id, string.Join(", ", changes.Keys), currentUser.Id);

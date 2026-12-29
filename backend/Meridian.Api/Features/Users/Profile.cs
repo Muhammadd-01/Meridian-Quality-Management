@@ -10,6 +10,9 @@ public sealed class Profile
 
     /// <summary>International format, e.g. +923001234567; empty when not given.</summary>
     public string Phone { get; set; } = string.Empty;
+
+    /// <summary>The company mailbox this person sends from (supabase/company-email.sql); only an Admin or CEO can set it.</summary>
+    public string CompanyEmail { get; set; } = string.Empty;
     public string AppRole { get; set; } = AppRoles.Employee;
     public bool IsActive { get; set; }
 

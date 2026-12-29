@@ -1,17 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { AtSign, CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, Mail, PlugZap, Unlink } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import MailConnectButtons from '../../components/email/MailConnectButtons';
 import { useToast } from '../../components/ui/Toast';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { friendlyMessage } from '../../lib/errors';
-import { EMAIL_PROVIDERS, guessProvider, setEmailAccount, useEmailAccount } from '../../lib/emailAccount';
+import { EMAIL_PROVIDERS, ONE_CLICK, guessProvider, oneClickFor, setEmailAccount, useEmailAccount, useMailHost } from '../../lib/emailAccount';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Settings → Email: connect your own mailbox with an app password, so emails
- * to leads, contacts and accounts are sent from your address.
+ * Settings → Email: connect your own mailbox, so emails to leads, contacts and
+ * accounts are sent from your address. Google and Microsoft mailboxes connect
+ * with one click where the company has set that up; others use an app password.
+ * The provider is worked out from the address, company addresses included.
+ * People with a company mailbox (set in Users) have nothing to connect.
  */
 export default function EmailConnect() {
   const { user } = useAuth();
@@ -23,19 +27,30 @@ export default function EmailConnect() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [picked, setPicked] = useState(false); // the user chose the provider themself
+  const [usePassword, setUsePassword] = useState(false); // … rather than one click
 
   useEffect(() => {
     if (!editing) return;
     const email = account?.email || user?.email || '';
-    setForm(f => ({ ...f, email, displayName: account?.displayName || user?.fullName || '', provider: account?.provider || guessProvider(email), password: '' }));
+    setForm(f => ({ ...f, email, displayName: account?.displayName || user?.fullName || '', provider: EMAIL_PROVIDERS.some(p => p.id === account?.provider) ? account.provider : guessProvider(email), password: '' }));
+    setUsePassword(false);
+    setPicked(EMAIL_PROVIDERS.some(p => p.id === account?.provider));
     setError('');
   }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The address decides the provider until the user picks another one.
+  const mail = useMailHost(editing ? form.email : '');
+  useEffect(() => {
+    if (editing && !picked && !mail.checking && mail.provider) setForm(f => (f.provider === mail.provider ? f : { ...f, provider: mail.provider }));
+  }, [editing, picked, mail.checking, mail.provider]);
 
   const provider = EMAIL_PROVIDERS.find(p => p.id === form.provider) || EMAIL_PROVIDERS[0];
   const set = (key) => (e) => { const v = e.target.value; setForm(f => ({ ...f, [key]: v })); setError(''); };
 
   const connect = async (e) => {
     e.preventDefault();
+    if (byClick) return; // Enter in the address field: the buttons connect
     if (!EMAIL_RE.test(form.email.trim())) { setError('Enter your email address.'); return; }
     if (!form.password) { setError('Enter the app password.'); return; }
     if (form.provider === 'custom' && !form.host.trim()) { setError('Enter the mail server (SMTP host).'); return; }
@@ -76,13 +91,32 @@ export default function EmailConnect() {
     return <p className="text-sm text-gray-600">{account.message || 'Email sending isn’t available right now.'}</p>;
   }
 
+  const signedInWith = ONE_CLICK[account.provider]?.name; // Google / Microsoft; undefined with an app password
+  const oneClick = oneClickFor(account);
+
+  // The company's mailbox: an Admin or CEO sets the address, so there is nothing to connect or change here.
+  if (account.connected && account.provider === 'company') {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-3 rounded-xl border border-primary-200 bg-primary-50/60 p-3.5">
+          <span className="grid place-items-center w-11 h-11 rounded-full bg-teal-800 text-primrose shrink-0"><Mail size={19} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-gray-900 flex items-center gap-1.5"><CheckCircle2 size={14} className="text-success-600" aria-hidden="true" /> Ready to send</p>
+            <p className="text-xs text-gray-600 truncate">{[account.displayName, account.email].filter(Boolean).join(' · ')}</p>
+          </div>
+        </div>
+        <p className="text-xs text-gray-500">Your emails are sent from your company address. There is nothing to connect. If the address is wrong, ask an Admin or CEO to change it in Users.</p>
+      </div>
+    );
+  }
+
   if (account.connected && !editing) {
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-3 rounded-xl border border-primary-200 bg-primary-50/60 p-3.5">
           <span className="grid place-items-center w-11 h-11 rounded-full bg-teal-800 text-primrose shrink-0"><Mail size={19} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="text-sm font-bold text-gray-900 flex items-center gap-1.5"><CheckCircle2 size={14} className="text-success-600" aria-hidden="true" /> Connected</p>
+            <p className="text-sm font-bold text-gray-900 flex items-center gap-1.5"><CheckCircle2 size={14} className="text-success-600" aria-hidden="true" /> {signedInWith ? `Connected with ${signedInWith}` : 'Connected'}</p>
             <p className="text-xs text-gray-600 truncate">{[account.displayName, account.email].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
@@ -97,7 +131,7 @@ export default function EmailConnect() {
           onConfirm={disconnect}
           title="Disconnect email"
           confirmLabel="Disconnect"
-          message="Stop sending from your email? The saved app password is deleted. You can connect again at any time."
+          message={`Stop sending from your email? ${signedInWith ? `The CRM can no longer use your ${signedInWith} account.` : 'The saved app password is deleted.'} You can connect again at any time.`}
         />
       </div>
     );
@@ -110,10 +144,22 @@ export default function EmailConnect() {
           <span className="grid place-items-center w-11 h-11 rounded-full bg-gray-100 text-gray-500 shrink-0"><AtSign size={20} aria-hidden="true" /></span>
           <p className="text-sm text-gray-600">Connect your own email to send messages to leads, contacts and accounts straight from the CRM, from your address.</p>
         </div>
-        <button type="button" className="btn-primary" onClick={() => setEditing(true)}><Mail size={15} aria-hidden="true" /> Connect email</button>
+        {oneClick.length ? (
+          <>
+            <MailConnectButtons account={account} />
+            <p className="text-xs text-gray-500">Choose your account and allow sending. No app password needed, and the CRM can only send: it can’t read your emails.</p>
+            <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => setEditing(true)}>Use another email address or provider</button>
+          </>
+        ) : (
+          <button type="button" className="btn-primary" onClick={() => setEditing(true)}><Mail size={15} aria-hidden="true" /> Connect email</button>
+        )}
       </div>
     );
   }
+
+  // One click instead of a password, when this mailbox's provider has it.
+  const clickId = { gmail: 'google', outlook: 'microsoft', office365: 'microsoft' }[form.provider];
+  const byClick = !usePassword && oneClick.some(p => p.id === clickId) ? clickId : '';
 
   return (
     <form onSubmit={connect} className="space-y-4 animate-fade-in" noValidate>
@@ -121,7 +167,7 @@ export default function EmailConnect() {
         <div>
           <label htmlFor="mail-email" className="form-label">Your email *</label>
           <input id="mail-email" type="email" className="form-input" value={form.email}
-            onChange={(e) => { const v = e.target.value; setForm(f => ({ ...f, email: v, provider: guessProvider(v) })); setError(''); }} />
+            onChange={(e) => { const v = e.target.value; setPicked(false); setForm(f => ({ ...f, email: v })); setError(''); }} />
         </div>
         <div>
           <label htmlFor="mail-name" className="form-label">Name shown to recipients</label>
@@ -131,11 +177,27 @@ export default function EmailConnect() {
 
       <div>
         <label htmlFor="mail-provider" className="form-label">Email provider</label>
-        <select id="mail-provider" className="form-select" value={form.provider} onChange={set('provider')}>
+        <select id="mail-provider" className="form-select" value={form.provider} onChange={(e) => { setPicked(true); set('provider')(e); }} aria-describedby="mail-provider-hint">
           {EMAIL_PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
+        <p id="mail-provider-hint" role="status" className="text-2xs text-gray-500 mt-1">
+          {mail.checking ? 'Finding your email provider…'
+            : picked || !mail.provider ? ''
+              : mail.host ? 'Set from your email address.'
+                : 'We couldn’t tell who hosts this address. Choose the provider, or enter your mail server.'}
+        </p>
       </div>
 
+      {byClick ? (
+        <div className="space-y-2">
+          <MailConnectButtons account={account} email={form.email} only={byClick} onConnected={() => setEditing(false)} />
+          <p className="text-xs text-gray-500">No app password needed. The CRM can only send: it can’t read your emails.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" className="btn-ghost" onClick={() => setUsePassword(true)}>Use an app password instead</button>
+          </div>
+        </div>
+      ) : (<>
       {form.provider === 'custom' && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-1">
@@ -179,6 +241,7 @@ export default function EmailConnect() {
         </button>
         <button type="button" className="btn-ghost" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
       </div>
+      </>)}
     </form>
   );
 }

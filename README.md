@@ -52,7 +52,7 @@ Apply the SQL scripts from the Supabase dashboard's SQL Editor. For a fresh proj
 
 1. [`schema.sql`](supabase/schema.sql): accounts, contacts, leads, deals
 2. [`roles.sql`](supabase/roles.sql): profiles and roles (put your email on the `>>>` line to become Admin)
-3. [`profiles-update.sql`](supabase/profiles-update.sql), [`users-update.sql`](supabase/users-update.sql), [`email-update.sql`](supabase/email-update.sql)
+3. [`profiles-update.sql`](supabase/profiles-update.sql), [`users-update.sql`](supabase/users-update.sql), [`email-update.sql`](supabase/email-update.sql), [`company-email.sql`](supabase/company-email.sql)
 4. [`record-ownership.sql`](supabase/record-ownership.sql): each user sees only what they created (put your email on the `>>>` line)
 5. [`tasks-followups.sql`](supabase/tasks-followups.sql)
 6. [`more-private-tables.sql`](supabase/more-private-tables.sql), [`team-pages.sql`](supabase/team-pages.sql), [`reminders.sql`](supabase/reminders.sql), [`work-schedules.sql`](supabase/work-schedules.sql), [`leaves-reports-calendar-chat.sql`](supabase/leaves-reports-calendar-chat.sql)

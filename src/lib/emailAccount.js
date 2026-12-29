@@ -61,8 +61,8 @@ export function useEmailAccount() {
 /** Provider presets shown in Settings (the server applies the real settings). */
 export const EMAIL_PROVIDERS = [
   { id: 'gmail', label: 'Gmail', domains: ['gmail.com', 'googlemail.com'], help: 'Google Account → Security → 2-Step Verification → App passwords.', helpUrl: 'https://myaccount.google.com/apppasswords' },
-  { id: 'outlook', label: 'Outlook / Hotmail', domains: ['outlook.com', 'hotmail.com', 'live.com', 'msn.com'], help: 'Microsoft account → Security → Advanced security options → App passwords (requires two-step verification).', helpUrl: 'https://account.live.com/proofs/AppPassword' },
-  { id: 'office365', label: 'Microsoft 365 (work)', domains: [], help: 'Your IT admin must allow “SMTP AUTH” for your mailbox; use your mailbox password or an app password.' },
+  { id: 'outlook', label: 'Outlook / Hotmail', domains: ['outlook.com', 'hotmail.com', 'live.com', 'msn.com'], help: 'Microsoft no longer accepts passwords for sending from personal accounts, so this usually fails. Use Connect with Microsoft; if you don’t see it, ask your administrator to set it up.' },
+  { id: 'office365', label: 'Microsoft 365 (work)', domains: [], help: 'Works only if your IT admin allows “SMTP AUTH” for your mailbox. Connect with Microsoft is easier, where it is offered.' },
   { id: 'yahoo', label: 'Yahoo Mail', domains: ['yahoo.com', 'ymail.com'], help: 'Yahoo Account security → Generate app password.', helpUrl: 'https://login.yahoo.com/account/security' },
   { id: 'zoho', label: 'Zoho Mail', domains: ['zoho.com', 'zohomail.com'], help: 'Zoho Mail → Settings → Security → App passwords.' },
   { id: 'custom', label: 'Other (company mail server)', domains: [], help: 'Ask your IT team or hosting provider for the SMTP server, port and security.' },
@@ -80,7 +80,48 @@ export function webmailCompose(userEmail, { to = [], cc = [], subject = '', body
   return { label: 'Gmail', url: `https://mail.google.com/mail/?${query({ view: 'cm', fs: '1', to: to.join(','), cc: cc.join(','), su: subject, body })}` };
 }
 
-/** Picks the provider from an email address (company domains → "custom"). */
+/** Mailboxes that connect with one click, when the company has set them up (the API says which). */
+export const ONE_CLICK = {
+  google: { id: 'google', name: 'Google' },
+  microsoft: { id: 'microsoft', name: 'Microsoft' },
+};
+const HOST_OF_PROVIDER = { gmail: 'google', outlook: 'microsoft', office365: 'microsoft', yahoo: 'yahoo', zoho: 'zoho' };
+const PROVIDER_OF_HOST = { google: 'gmail', microsoft: 'office365', yahoo: 'yahoo', zoho: 'zoho' };
+const hosts = new Map(); // domain → answer, so typing doesn't ask twice
+
+/** The one-click ways this account may use. */
+export const oneClickFor = (account) => [account?.googleAvailable && ONE_CLICK.google, account?.microsoftAvailable && ONE_CLICK.microsoft].filter(Boolean);
+
+/**
+ * Who hosts an address: known at once for gmail.com, outlook.com…; for company
+ * addresses the API looks it up (Google Workspace, Microsoft 365, Yahoo, Zoho).
+ * @returns {{ host: 'google'|'microsoft'|'yahoo'|'zoho'|null, provider: string|null, checking: boolean }}
+ */
+export function useMailHost(email) {
+  const address = String(email || '').trim().toLowerCase();
+  const domain = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(address) ? address.split('@')[1] : '';
+  const guess = guessProvider(address);
+  const known = !domain || guess !== 'custom' || hosts.has(domain);
+  const [, refresh] = useState(0);
+
+  useEffect(() => {
+    if (known) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      api.get(`/email/host?email=${encodeURIComponent(`x@${domain}`)}`) // only the domain matters
+        .then(r => r?.host || null, () => null)
+        .then((host) => { hosts.set(domain, host); if (live) refresh(n => n + 1); });
+    }, 400);
+    return () => { live = false; clearTimeout(timer); };
+  }, [domain, known]);
+
+  if (!domain) return { host: null, provider: null, checking: false }; // still typing
+  if (guess !== 'custom') return { host: HOST_OF_PROVIDER[guess], provider: guess, checking: false };
+  const host = hosts.get(domain) || null;
+  return { host, provider: PROVIDER_OF_HOST[host] || 'custom', checking: !known };
+}
+
+/** Picks the provider from the address alone (company domains → "custom"; see useMailHost). */
 export function guessProvider(email) {
   const domain = String(email || '').split('@')[1]?.toLowerCase();
   return EMAIL_PROVIDERS.find(p => p.domains.includes(domain))?.id || (domain ? 'custom' : 'gmail');
